@@ -17,18 +17,34 @@ tile_rules = {
 "heist": {"action": "heist", "building": "", "scale": "none", "multiplied": true}
 }
 level_tables = {
-"left_bottom": [100, 110, 125, 150],
-"left_mid": [2, 3, 4, 5],
-"right_mid": [10, 12, 14, 16]
+"left_bottom": [100, 130, 170, 240, 330, 450],
+"left_mid": [3, 4, 6, 9, 13, 18],
+"right_mid": [10, 12, 14, 16, 18, 20],
+"right_bottom": [0, 10, 20, 30, 40, 50],
+"right_top": [0, 5, 10, 15, 20, 25],
+"left_top": [0, 1, 2, 3]
 }
 building_categories = {
-"left_top": "crystal",
-"right_top": "event_energy",
+"left_top": "mine",
+"right_top": "energy_bonus",
 "left_mid": "construction",
 "right_mid": "magic",
-"right_bottom": "quest",
+"right_bottom": "raid_bonus",
 "left_bottom": "coin"
 }
+building_rules = {
+"left_top": {"max_level": 3, "repair_percent": 100},
+"right_top": {"max_level": 5, "repair_percent": 25},
+"left_mid": {"max_level": 5, "repair_percent": 25},
+"right_mid": {"max_level": 5, "repair_percent": 25},
+"left_bottom": {"max_level": 5, "repair_percent": 25},
+"right_bottom": {"max_level": 5, "repair_percent": 25}
+}
+upgrade_costs = [{"coins": 1000, "build_points": 10}, {"coins": 3000, "build_points": 25}, {"coins": 8000, "build_points": 45}, {"coins": 16000, "build_points": 70}, {"coins": 30000, "build_points": 100}]
+max_damage = 2
+mine_cycle_seconds = 86400
+village_index = 0
+village_growth = 1.6
 start_coins = 100
 shield_capacity = 3
 shields_initial = 0

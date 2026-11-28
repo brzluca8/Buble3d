@@ -1,7 +1,6 @@
 {
   "version": 1,
   "claim_grace_hours": 12,
-  "mill_event_energy_bonus_percent": [0, 10, 20, 30],
   "events": [
     {
       "id": "pufi_festival",

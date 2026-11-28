@@ -18,7 +18,7 @@ godot --headless --import                                   # reimport după sch
 XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --script tools/check_board.gd
 # suitele: check_board, check_board_polish, check_board_rewards, check_crystal, check_developer,
 # check_map, check_premium, check_village_flow, check_super_crystal, check_energy_events,
-# check_cards, check_visual, check_animation, check_construction, check_board_v44
+# check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45
 python3 tools/build_characters.py   # regenerează Lerik, Pongo, Pufi și cuferele 3D (Etapa 4.2)
 python3 tools/build_board_audio.py  # regenerează sunetele
 ```
@@ -34,3 +34,6 @@ Puncte de construcție în HUD și fereastră dedicată, panou de upgrade nou, c
 
 ## Etapa 4.4
 Tabla definitivă (36 de căsuțe, 11 tipuri), multiplicator x1–x10, monede mici/medii/mari, energie +1/+2/+3, scuturi, puncte MAGIE, atac și jaf pregătite; salvare v8. Detalii și stările intermediare: [ETAPA_4_4_TABLA_MULTIPLICATOR.md](ETAPA_4_4_TABLA_MULTIPLICATOR.md).
+
+## Etapa 4.5
+Clădiri cu niveluri 0–5 (Mina 0–3), costuri progresive, bonusuri pe nivel funcțional, Mina de Cristale cu cicluri de 24 h, avarii, reparații, „Ultima linie de apărare”, Moara cu bonus unic pe toată energia din premii, salvare v9, simulare economică. Detalii: [ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md](ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md).

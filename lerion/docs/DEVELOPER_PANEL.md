@@ -110,3 +110,7 @@ Pagina „Resurse” face **modificări reale**, salvate numai în profilul DEBU
 ## Extensii Etapa 4.4
 
 „Resurse”: puncte MAGIE și scuturi (0–3). „Zaruri și traseu”: alegerea multiplicatorului (același cu cel din HUD), aterizare forțată prin tranzacție reală pe fiecare dintre cele 11 tipuri de căsuță și testul „x10 cu 7 energie” (refuz verificat, fără consum). Vezi [ETAPA_4_4_TABLA_MULTIPLICATOR.md](ETAPA_4_4_TABLA_MULTIPLICATOR.md).
+
+## Extensii Etapa 4.5
+
+„Clădiri”: nivel construit (Mina 0–3, restul 0–5), avarii 0–2 (fără scuturi), nivel funcțional și bonus afișate, Repară 1 / Repară complet, Atac complet (scut întâi, regula Minei), Mina (pornește, +12 h pe ceasul DEBUG, termină ciclul, colectează, atacabilitate, fereastră), calculatoarele Han și Moară. Vezi [ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md](ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md).

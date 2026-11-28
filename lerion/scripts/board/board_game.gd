@@ -37,6 +37,8 @@ var chest_screen: ChestScreen
 var cards_screen: CardsScreen
 const BuildPointsScreen := preload("res://scripts/board/build_points_screen.gd")
 var build_screen: BuildPointsScreen
+const MineScreen := preload("res://scripts/board/mine_screen.gd")
+var mine_screen: MineScreen
 var event_clock := 0.0
 @onready var sounds := $Sunete
 @onready var dice := $Zaruri
@@ -78,7 +80,8 @@ func _connect_mode() -> void:
 	enamel.rim_tint = 0.55
 	for group in [village,$Castel]:
 		for part in group.find_children("*","MeshInstance3D",true,false):
-			part.material_override = enamel
+			if not part.has_meta("decor"):
+				part.material_override = enamel
 	hud.preferences_changed.connect(apply_preferences)
 	hud.control_touched.connect(sounds.click)
 	hud.stat_popped.connect(func() -> void: sounds.play_event("hud_pop"))
@@ -145,6 +148,15 @@ func _connect_mode() -> void:
 	build_screen.setup(hud)
 	hud.build_points_requested.connect(open_build_points)
 	hud.multiplier_changed.connect(_refresh)
+	mine_screen = MineScreen.new()
+	mine_screen.name = "MinaDeCristale"
+	add_child(mine_screen)
+	mine_screen.setup(hud)
+	mine_screen.start_requested.connect(_start_mine)
+	mine_screen.collect_requested.connect(_collect_mine)
+	mine_screen.repair_requested.connect(func(full: bool) -> void: _repair(game.building_slot("left_top"),full))
+	hud.mine_requested.connect(open_mine)
+	hud.repair_requested.connect(_repair)
 	game.start_scheduled_events()
 	game.close_expired_events()
 	_sync_crystal()
@@ -369,6 +381,8 @@ func _refresh() -> void:
 	_sync_crystal()
 	if build_screen != null and build_screen.is_open():
 		build_screen.refresh()
+	if mine_screen != null and mine_screen.is_open():
+		mine_screen.refresh()
 	if marked_levels != game.state.levels:
 		marked_levels = game.state.levels.duplicate()
 		path.mark_levels(marked_levels, game.cfg.buildings.positions)
@@ -403,7 +417,7 @@ func _upgrade(slot: int, level: int) -> void:
 	pop.tween_property(model,"scale",Vector3.ONE,0.20).set_trans(Tween.TRANS_SINE)
 	if reveals.has(slot):
 		reveals[slot].material_overlay = null
-	var part: MeshInstance3D = model.find_child(["Base","Upgrade2","Upgrade3"][level],true,false)
+	var part: MeshInstance3D = village.part_for_level(slot,level + 1)
 	var gild := ShaderMaterial.new()
 	gild.shader = preload("res://assets/board/reveal.gdshader")
 	part.material_overlay = gild
@@ -443,10 +457,10 @@ func _select_at(screen_point: Vector2) -> void:
 		var place: Dictionary = game.cfg.buildings.positions[selected_plot]
 		if not indices.is_empty():
 			message.text = "Bonus global · căsuțele %s" % ", ".join(indices)
-		elif place.id == "right_top":
-			message.text = "Moara Trăsnită · energie mai multă din evenimente"
 		else:
-			message.text = "%s · fără căsuțe pe tabla actuală" % place.building
+			message.text = {"right_top":"Moara Trăsnită · mai multă energie din premii",
+				"left_top":"Mina de Cristale · cristale rare la fiecare 24 de ore",
+				"right_bottom":"Hanul Aventurierilor · bonus pentru atac și jaf (Etapa 4.7)"}.get(place.id,str(place.building))
 
 
 ## Landing and joy are played by the animator; the kind depends on the confirmed receipt only.
@@ -661,7 +675,58 @@ func _tick_events() -> void:
 # Chests and cards. The screens show saved receipts; opening goes through the save transaction.
 
 func _screens_open() -> bool:
-	return chest_screen != null and (chest_screen.is_open() or cards_screen.is_open() or (build_screen != null and build_screen.is_open()))
+	return chest_screen != null and (chest_screen.is_open() or cards_screen.is_open() or (build_screen != null and build_screen.is_open()) or (mine_screen != null and mine_screen.is_open()))
+
+
+# ---- Etapa 4.5: repairs and the Crystal Mine. Each effect plays after the save confirmed it. ----
+
+func open_mine() -> void:
+	if game.state.is_empty() or game.busy or wheel_open() or event_screen.is_open() or (mine_screen.is_open()):
+		return
+	_deselect()
+	mine_screen.open(game)
+
+
+func _repair(slot: int, full: bool) -> void:
+	var receipt: Dictionary = game.repair(slot,full)
+	if receipt.is_empty():
+		message.text = game.last_refusal if not game.last_refusal.is_empty() else "Reparația nu a putut fi salvată."
+		_refresh()
+		return
+	sounds.upgrade()
+	var model: Node3D = village.models[slot]
+	hud.spark_at(camera,model.global_position + Vector3.UP*1.3,Color("#9be8a8"))
+	polish.ring_burst(model.global_position,Color("#9be8a8"),1.6,0.5)
+	message.text = "%s reparată · −%d monede · nivel funcțional %d" % [game.cfg.buildings.positions[slot].building,int(receipt.coins),int(receipt.functional)]
+	_refresh()
+
+
+func _start_mine() -> void:
+	var receipt: Dictionary = game.start_mine()
+	if receipt.is_empty():
+		message.text = game.last_refusal
+		_refresh()
+		return
+	sounds.play_event("crystal_pulse")
+	var model: Node3D = village.models[game.building_slot("left_top")]
+	polish.ring_burst(model.global_position,Color("#7fe0ff"),1.4,0.6)
+	message.text = "Mina a pornit · ciclul #%d · 24 de ore" % int(receipt.cycle_id)
+	_refresh()
+
+
+func _collect_mine() -> void:
+	var receipt: Dictionary = game.collect_mine()
+	if receipt.is_empty():
+		message.text = game.last_refusal
+		_refresh()
+		return
+	sounds.play_event("win_chest_gold")
+	var model: Node3D = village.models[game.building_slot("left_top")]
+	hud.fly_prize("fragments",model.global_position + Vector3.UP*1.0,camera,int(game.state.wallet.fragments),true,int(receipt.crystals))
+	polish.ring_burst(model.global_position,Color("#7fe0ff"),2.0,0.7)
+	mine_screen.celebrate(int(receipt.crystals))
+	message.text = "Mina · ciclul #%d colectat · +%d cristale" % [int(receipt.cycle_id),int(receipt.crystals)]
+	_refresh()
 
 
 ## Build-points window, opened from the hammer counter. Read-only: it shows the saved balance.

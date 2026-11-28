@@ -7,11 +7,11 @@ const Legacy := preload("res://scripts/crystal/progress.gd")
 const Save := preload("res://scripts/board/board_save.gd")
 const Dice := preload("res://scripts/board/dice_roll.gd")
 const ECONOMY := preload("res://assets/board/economy.tres")
-## Expected value at x1 per tile kind and building level (Etapa 4.4, before the Etapa 4.5 tables).
+## Expected value at x1 per tile kind and building level 0..5 (Etapa 4.5 tables).
 const EXPECTED := {
-	"coin_small":{"coins":[100,110,125,150]}, "coin_medium":{"coins":[200,220,250,300]},
-	"coin_large":{"coins":[400,440,500,600]}, "construction":{"build_points":[2,3,4,5]},
-	"magic":{"magic_points":[10,12,14,16]}}
+	"coin_small":{"coins":[100,130,170,240,330,450]}, "coin_medium":{"coins":[200,260,340,480,660,900]},
+	"coin_large":{"coins":[400,520,680,960,1320,1800]}, "construction":{"build_points":[3,4,6,9,13,18]},
+	"magic":{"magic_points":[10,12,14,16,18,20]}}
 ## Slot order of the building config: Mine, Mill, Workshop, Laboratory, Market, Inn.
 const OWNED := {"left_bottom":["coin_small","coin_medium","coin_large"],"left_mid":["construction"],"right_mid":["magic"]}
 var prefix := "user://rewards_%d_%d" % [OS.get_process_id(),Time.get_ticks_usec()]
@@ -62,7 +62,7 @@ func market_flow(map: Node) -> void:
 	map._select_at(map.camera.unproject_position(map.plots.get_child(4).position + Vector3.UP*0.3))
 	var coin_tiles := ECONOMY.tiles_for("left_bottom",36)
 	check(coin_tiles == PackedInt32Array([1,4,6,9,11,14,17,19,22,24,27,30,33]),"Piața deține toate cele 13 căsuțe de monede")
-	check(map.selected_plot == 4 and map.hud.level_line.text == "Nivel 1  →  Nivel 2" and map.hud.bonus_now.text.begins_with("+110 / +220 / +440 monede") and map.hud.bonus_next.text.begins_with("+125 / +250 / +500 monede") and map.hud.price.text.contains("13 căsuțe cu monede"),"Previzualizarea Pieței")
+	check(map.selected_plot == 4 and map.hud.level_line.text == "Nivel 1  →  Nivel 2  ·  maxim 5" and map.hud.bonus_now.text.begins_with("+130 / +260 / +520 monede") and map.hud.bonus_next.text.begins_with("+170 / +340 / +680 monede") and map.hud.price.text.contains("13 căsuțe cu monede"),"Previzualizarea Pieței")
 	check(map.path.studs.multimesh.instance_count == 13,"Marcaj de nivel pe fiecare dală a Pieței")
 	check(map.path.selected_tiles == coin_tiles,"Toate dalele cu monede")
 	check(map.hud.cost_values.coins.text.ends_with("/ 3000") and map.hud.cost_values.build_points.text.ends_with("/ 25"),"Costul înaintea cumpărării")
@@ -70,7 +70,7 @@ func market_flow(map: Node) -> void:
 	var points := int(map.game.state.wallet.build_points)
 	map.hud.confirm.pressed.emit()
 	check(map.path.studs.multimesh.instance_count == 26,"Marcajele de nivel după îmbunătățire")
-	check(map.village.levels[4] == 2 and map.game.state.levels[4] == 2 and map.hud.bonus_now.text.begins_with("+125 / +250 / +500") and map.hud.bonus_next.text.begins_with("+150 / +300 / +600"),"Model și previzualizare după confirmare")
+	check(map.village.levels[4] == 2 and map.game.state.levels[4] == 2 and map.hud.bonus_now.text.begins_with("+170 / +340 / +680") and map.hud.bonus_next.text.begins_with("+240 / +480 / +960"),"Model și previzualizare după confirmare")
 	check(map.game.state.wallet.coins == coins-3000 and map.game.state.wallet.build_points == points-25,"Costul cumpărării")
 	map._deselect()
 	prepare(map.game,26,7)
@@ -80,9 +80,9 @@ func market_flow(map: Node) -> void:
 	map.hud.roll_button.pressed.emit()
 	map.hud.skip.pressed.emit()
 	check(map.game.state == confirmed and not map.game.busy,"Dublu tap + Grăbește păstrează tranzacția")
-	check(map.visual_tile == 33 and map.game.state.wallet.coins == coins+125,"Aterizare pe dală după upgrade")
-	check(map.hud.get_node("Premiu").text == "+125 monede\nPiața Poznașă · niv. 2" and map.path.markers[33].visible,"Suma afișată și lumina dalei")
-	print("Piața · nivel 1 → 2 · 13 dale de monede · aterizare pe 33 · +125 monede")
+	check(map.visual_tile == 33 and map.game.state.wallet.coins == coins+170,"Aterizare pe dală după upgrade")
+	check(map.hud.get_node("Premiu").text == "+170 monede\nPiața Poznașă · niv. 2" and map.path.markers[33].visible,"Suma afișată și lumina dalei")
+	print("Piața · nivel 1 → 2 · 13 dale de monede · aterizare pe 33 · +170 monede")
 
 
 func check_balance(before: Dictionary, after: Dictionary, award: Dictionary, bonus: int) -> void:
@@ -116,10 +116,10 @@ func zones_and_rewards(map: Node) -> void:
 		for kind: String in OWNED[building]:
 			var tile: int = ECONOMY.tiles_of(kind,36)[0]
 			var resource: String = EXPECTED[kind].keys()[0]
-			for level in range(4):
+			for level in range(6):
 				game.state.levels[slot] = level
 				map._refresh()
-				if level == 3:
+				if level == 5:
 					check(map.hud.level_line.text.begins_with("MAXIM") and not map.hud.confirm.visible and not map.hud.bonus_next_box.visible,"Nivel maxim")
 				# Actual random pairs; the origin is chosen so the roll lands on the target.
 				var rng := RandomNumberGenerator.new()

@@ -188,10 +188,10 @@ func coins() -> void:
 			var paid: int = base[kind]*multiplier
 			check(receipt.landing.tile == kind and receipt.landing.amount == paid and receipt.landing.base == base[kind],"%s x%d = %d" % [kind,multiplier,paid])
 			check(g.state.wallet.coins == before.wallet.coins + paid + int(receipt.start_coins),"Sold exact %s x%d (o singură înmulțire)" % [kind,multiplier])
-	# Market bonus applies to every coin tile, once.
+	# Market bonus applies to every coin tile, once (Etapa 4.5 table, levels 0..5).
 	var market: int = g.building_slot("left_bottom")
-	var percent := [100,110,125,150]
-	for level in range(4):
+	var percent := [100,130,170,240,330,450]
+	for level in range(6):
 		g.state.levels[market] = level
 		for kind: String in tiles:
 			for tile in ECONOMY.tiles_of(kind,36):
@@ -207,17 +207,17 @@ func construction_and_magic() -> void:
 	g.state.levels.fill(0)
 	var workshop: int = g.building_slot("left_mid")
 	var lab: int = g.building_slot("right_mid")
-	for level in range(4):
+	for level in range(6):
 		g.state.levels[workshop] = level
 		g.state.levels[lab] = level
 		for multiplier in [1,5,10]:
 			var before: Dictionary = g.state.duplicate(true)
 			var receipt := land(g,0,2,multiplier)
-			var points: int = [2,3,4,5][level]*multiplier
+			var points: int = [3,4,6,9,13,18][level]*multiplier
 			check(receipt.landing.resource == "build_points" and receipt.landing.amount == points and g.state.wallet.build_points == before.wallet.build_points + points,"Construcție nivel %d x%d = %d" % [level,multiplier,points])
 			before = g.state.duplicate(true)
 			receipt = land(g,0,5,multiplier)
-			var magic: int = [10,12,14,16][level]*multiplier
+			var magic: int = [10,12,14,16,18,20][level]*multiplier
 			check(receipt.landing.resource == "magic_points" and receipt.landing.amount == magic and g.state.wallet.magic_points == before.wallet.magic_points + magic,"Magie nivel %d x%d = %d" % [level,multiplier,magic])
 			check(g.state.wallet.fragments == before.wallet.fragments and g.state.wallet.quest_tokens == before.wallet.quest_tokens,"Magia nu dă fragmente sau cristale")
 	var reloaded := Save.new(p,T)
@@ -319,7 +319,7 @@ func compatibility() -> void:
 	game._commit(old)
 	var files := hashes(game)
 	var loaded := Save.new(p,T)
-	check(loaded.error.is_empty() and loaded.state.version == 8,"Salvarea v7 se încarcă în v8")
+	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"Salvarea v7 se încarcă în versiunea curentă")
 	for key in ["coins","fragments","build_points","tickets","quest_tokens"]:
 		check(loaded.state.wallet[key] == old.wallet[key],"Resursa %s păstrată" % key)
 	check(loaded.state.wallet.magic_points == 0 and loaded.state.shields == ECONOMY.shields_initial,"Câmpuri noi neutre")
@@ -327,7 +327,7 @@ func compatibility() -> void:
 	check(loaded.state.last_roll.landing == {"resource":"fragments","amount":6},"Chitanța veche (fragmente) rămâne validă")
 	check(hashes(loaded) == files,"Încărcarea nu rescrie salvarea veche")
 	loaded.state.energy = 73
-	check(not loaded.roll(T,1).is_empty() and Save.new(p,T).state.version == 8,"Prima aruncare scrie v8")
+	check(not loaded.roll(T,1).is_empty() and Save.new(p,T).state.version == Save.VERSION,"Prima aruncare scrie versiunea curentă")
 	# Invalid new fields are rejected instead of loaded.
 	var bad: Dictionary = Save.new(p,T).state.duplicate(true)
 	bad.shields = 9
@@ -362,9 +362,9 @@ func scene() -> void:
 	check(hud.multiplier_buttons[5].button_pressed and not hud.multiplier_buttons[1].button_pressed,"Multiplicatorul ales este evident")
 	check(hud.roll_button.text == "ARUNCĂ — 5 ENERGIE" and hud.rolls_left.text.begins_with("MULTIPLICATOR x5"),"Costul afișat pe buton")
 	check(hud.prefs.multiplier == 5,"Alegerea se păstrează")
-	# Buildings without tiles on the Etapa 4.4 board say so (no Mill text for the Mine).
+	# Buildings without tiles describe their own role (Etapa 4.5: the Mine produces crystals).
 	map._select_at(map.camera.unproject_position(map.plots.get_child(0).position + Vector3.UP*0.3))
-	check(map.selected_plot == 0 and map.message.text == "Mina de Cristale · fără căsuțe pe tabla actuală" and hud.bonus_now.text == "Fără căsuțe pe tabla actuală","Mina fără căsuțe: mesaj corect")
+	check(map.selected_plot == 0 and map.message.text == "Mina de Cristale · cristale rare la fiecare 24 de ore" and hud.bonus_now.text == "Nu produce","Mina fără căsuțe: mesaj corect")
 	map._deselect()
 	# Insufficient energy: clear text, the transaction is refused and no dice are animated.
 	game.set_energy(7)

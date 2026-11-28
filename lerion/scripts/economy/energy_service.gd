@@ -55,6 +55,21 @@ static func spend(next: Dictionary, now: int, cost := -1) -> bool:
 	return true
 
 
+## Etapa 4.5 · Mill bonus, the single place where it is computed. `percent` comes from the Mill's
+## functional level. Rounded half up: 1 at +25% = 1.25 -> 1, 3 at +25% = 3.75 -> 4, 100 at +25% = 125.
+## Applies to prize energy only (energy tiles, Magic Wheel, events); never to regeneration,
+## roll costs or values set in the Developer Panel.
+static func with_bonus(base: int, percent: int) -> int:
+	return (maxi(0, base)*(100 + maxi(0, percent)) + 50)/100
+
+
+## Grants prize energy with the Mill bonus. The receipt keeps the base, the percent, the amount
+## asked for after the bonus and the amount actually credited (hard cap).
+static func grant_reward(next: Dictionary, base: int, percent: int) -> Dictionary:
+	var asked := with_bonus(base, percent)
+	return {"base_amount": base, "bonus_percent": percent, "requested": asked, "amount": grant(next, asked)}
+
+
 ## Adds prize energy. Returns the amount actually credited (limited only by the hard cap).
 static func grant(next: Dictionary, amount: int) -> int:
 	var before := int(next.energy)

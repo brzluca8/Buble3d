@@ -205,8 +205,8 @@ func refresh() -> void:
 	for item: Dictionary in def.milestones:
 		_add_row(item,ev,now)
 	var level: int = game.mill_level()
-	var percent := Events.mill_percent(level)
-	mill_label.text = "Moara Trăsnită nivel %d: +%d%% energie din evenimente." % [level,percent] if percent > 0 else "Construiește Moara Trăsnită pentru mai multă energie din evenimente."
+	var percent: int = game.mill_percent()
+	mill_label.text = "Moara Trăsnită (nivel funcțional %d): +%d%% energie din toate premiile." % [level,percent] if percent > 0 else "Construiește Moara Trăsnită pentru mai multă energie din premii."
 	status_label.text = "Punctele se acordă numai când te oprești pe căsuță, în plus față de premiul ei." if phase == "active" else "Punctele nu se mai acordă. Revendică recompensele atinse."
 	track.queue_redraw()
 

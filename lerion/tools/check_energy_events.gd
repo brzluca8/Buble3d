@@ -212,10 +212,10 @@ func claims_and_mill() -> void:
 	var wood := game.claim_event_reward("p350",T + 10)
 	var silver := game.claim_event_reward("p1200",T + 10)
 	check(wood.chest == "wood" and silver.chest == "silver" and game.state.chests.wood == 1 and game.state.chests.silver == 1,"Cufere de lemn și argint")
-	# Mill bonus applies only to energy, per level, and never above the documented total.
-	var table := [0,10,20,30]
+	# Mill bonus (Etapa 4.5 table, shared energy service, rounded half up) applies only to energy.
+	var table := [0,5,10,15,20,25]
 	var totals := []
-	for level in range(4):
+	for level in range(6):
 		var g2 := PairSave.new(p + "_mill%d" % level,T)
 		g2.state.clock_mark = 0
 		g2.state.levels[1] = level
@@ -229,14 +229,14 @@ func claims_and_mill() -> void:
 			check(not receipt.is_empty(),"Revendicare " + item.id)
 			if receipt.kind == "energy":
 				energy_total += int(receipt.amount)
-				check(receipt.base_amount == item.amount and receipt.amount == roundi(item.amount*(100+table[level])/100.0),"Moara nivel %d: +%d%%" % [level,table[level]])
+				check(receipt.base_amount == item.amount and receipt.amount == (int(item.amount)*(100+table[level]) + 50)/100 and receipt.bonus_percent == table[level],"Moara nivel %d: +%d%%" % [level,table[level]])
 			else:
 				chests_total += 1
 				check(receipt.amount == item.amount and receipt.bonus_percent == 0,"Cufărul nu este multiplicat")
 		check(g2.state.energy == energy_total and chests_total == 2,"Energie totală și cufere, nivel %d" % level)
 		totals.append(energy_total)
 		_clean(p + "_mill%d" % level)
-	check(totals == [170,187,204,221],"Energie totală dintr-un festival: %s" % str(totals))
+	check(totals == [170,179,187,196,204,213],"Energie totală dintr-un festival: %s" % str(totals))
 	# Claim window: claimable after the end, not after the grace period.
 	var g3 := PairSave.new(p + "_window",T)
 	g3.state.clock_mark = 0

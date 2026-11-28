@@ -249,7 +249,7 @@ func refresh(game: RefCounted, slot: int) -> void:
 		if confirm.visible:
 			var cost: Dictionary = game.cfg.buildings.costs_to_reach_level[str(preview_level + 1)]
 			var affordable: bool = s.wallet.coins >= cost.coins and s.wallet.build_points >= cost.build_points
-			price.text = "%s   ·   %d monede + %d ciocane" % [DETAILS[slot][preview_level],cost.coins,cost.build_points]
+			price.text = "%s   ·   %d monede + %d ciocane" % [DETAILS[slot][mini(preview_level,DETAILS[slot].size() - 1)],cost.coins,cost.build_points]
 			confirm.text = ("Construiește" if preview_level == 0 else "Îmbunătățește") if affordable else "Resurse insuficiente"
 			confirm.disabled = not affordable or game.busy
 		else:

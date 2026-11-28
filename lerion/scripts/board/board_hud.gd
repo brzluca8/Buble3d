@@ -321,8 +321,6 @@ func refresh(game: RefCounted, slot: int) -> void:
 	super(game, slot)
 	_react_counters()
 	energy_bar.value = int(energy.text.get_slice("/",0))
-	for i in range(ranks.get_child_count()):
-		ranks.get_child(i).color = GOLD if i < preview_level else Color("#4e7779")
 	inventory.text = inventory.text.replace("Ciocane","Puncte de construcție")
 	inventory.text += "\nJetoane locale   %d" % game.state.wallet.quest_tokens
 	var chests: Dictionary = game.state.get("chests",{})
@@ -751,6 +749,11 @@ func _ready() -> void:
 	dock.add_theme_stylebox_override("panel",dock_frame)
 	title.add_theme_color_override("font_color",Color("#ffdf99"))
 	_make_upgrade_panel()
+	# Wrapped labels report a tall minimum before they get their width; re-fit the dock whenever its
+	# minimum changes so it shrinks back instead of keeping a stale, screen-high size.
+	dock.minimum_size_changed.connect(func() -> void:
+		if is_inside_tree():
+			_layout.call_deferred())
 	_layout.call_deferred()
 
 
@@ -768,6 +771,14 @@ var cost_box := VBoxContainer.new()
 var cost_values := {}
 var cost_states := {}
 var shortage: Label
+## Etapa 4.5: damage and repairs, and the Mine production window.
+signal repair_requested(slot: int, full: bool)
+signal mine_requested
+var damage_line: Label
+var repair_row := HBoxContainer.new()
+var repair_one: Button
+var repair_all: Button
+var mine_button: Button
 
 
 func _make_upgrade_panel() -> void:
@@ -821,6 +832,25 @@ func _make_upgrade_panel() -> void:
 	shortage.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	build.add_child(shortage)
 	build.move_child(shortage,cost_box.get_index() + 1)
+	damage_line = _label("",19,LOW_TINT)
+	damage_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	build.add_child(damage_line)
+	build.move_child(damage_line,level_line.get_index() + 1)
+	repair_row.add_theme_constant_override("separation",8)
+	build.add_child(repair_row)
+	build.move_child(repair_row,confirm.get_parent().get_index())
+	repair_one = _button("REPARĂ",func() -> void: repair_requested.emit(selected,false))
+	repair_one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	repair_one.add_theme_font_size_override("font_size",19)
+	repair_row.add_child(repair_one)
+	repair_all = _button("REPARĂ COMPLET",func() -> void: repair_requested.emit(selected,true))
+	repair_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	repair_all.add_theme_font_size_override("font_size",19)
+	repair_row.add_child(repair_all)
+	mine_button = _button("MINA · PRODUCȚIE",func() -> void: mine_requested.emit(),true)
+	mine_button.custom_minimum_size.y = 58
+	build.add_child(mine_button)
+	build.move_child(mine_button,repair_row.get_index())
 
 
 func _bonus_card(heading: String, edge: Color) -> Array:
@@ -861,29 +891,54 @@ const ECONOMY_TEXT := preload("res://assets/board/economy.tres")
 
 func _refresh_upgrade(game: RefCounted, slot: int) -> void:
 	var s: Dictionary = game.state
-	var id: String = game.cfg.buildings.positions[slot].id
-	var top_level: int = game.cfg.buildings.max_level
+	var id: String = game.building_id(slot)
+	var top_level: int = game.max_level(slot)
 	var level := preview_level
+	var hurt: int = game.damage(slot)
+	var working: int = game.functional_level(slot)
 	title.text = str(game.cfg.buildings.positions[slot].building)
 	price.text = ECONOMY_TEXT.scope_text(id,RULES.tile_count)
+	_refresh_ranks(level,working,top_level)
+	mine_button.visible = id == "left_top" and level > 0
+	# Damage: functional level, what is lost and what a repair costs (coins only).
+	damage_line.visible = hurt > 0
+	repair_row.visible = hurt > 0
+	if hurt > 0:
+		var one: int = game.repair_price(slot,1)
+		var all: int = game.repair_price(slot)
+		damage_line.text = "AVARIATĂ  ·  avarii %d/%d  ·  nivel funcțional %d din %d\nReparare: %d monede pe nivel%s" % [hurt,ECONOMY_TEXT.max_damage,working,level,one,
+			"" if hurt < 2 else "  ·  completă: %d monede" % all]
+		repair_one.text = "REPARĂ · %d" % one
+		repair_one.disabled = int(s.wallet.coins) < one or game.busy
+		repair_all.visible = hurt > 1
+		repair_all.text = "REPARĂ COMPLET · %d" % all
+		repair_all.disabled = int(s.wallet.coins) < all or game.busy
 	var maxed := level >= top_level
-	bonus_next_box.visible = not maxed
-	cost_box.visible = not maxed
+	bonus_next_box.visible = not maxed and hurt == 0
+	cost_box.visible = not maxed and hurt == 0
+	bonus_now_caption.text = "Bonus actual" if level > 0 else "Acum · neconstruită"
+	bonus_now.text = ECONOMY_TEXT.bonus_text(id,working)
+	if hurt > 0:
+		bonus_now_caption.text = "Bonus actual (avariată; normal: %s)" % ECONOMY_TEXT.bonus_text(id,level)
 	if maxed:
 		level_line.text = "MAXIM  ·  Nivel %d/%d" % [level,top_level]
 		level_line.add_theme_color_override("font_color",GOLD)
-		bonus_now_caption.text = "Bonus final"
-		bonus_now.text = ECONOMY_TEXT.bonus_text(id,level)
+		if hurt == 0:
+			bonus_now_caption.text = "Bonus final"
 		shortage.text = ""
 		shortage.hide()
 		confirm.visible = false
 		return
-	level_line.text = "Nivel %d  →  Nivel %d" % [level,level + 1]
+	level_line.text = "Nivel %d  →  Nivel %d  ·  maxim %d" % [level,level + 1,top_level]
 	level_line.add_theme_color_override("font_color",Color("#cfe6df"))
-	bonus_now_caption.text = "Bonus actual" if level > 0 else "Acum · neconstruită"
-	bonus_now.text = ECONOMY_TEXT.bonus_text(id,level)
+	if hurt > 0:
+		# A damaged building is repaired before its next upgrade.
+		shortage.text = "Repară clădirea înainte de îmbunătățire."
+		shortage.show()
+		confirm.visible = false
+		return
 	bonus_next.text = ECONOMY_TEXT.bonus_text(id,level + 1)
-	var cost: Dictionary = game.cfg.buildings.costs_to_reach_level[str(level + 1)]
+	var cost: Dictionary = ECONOMY_TEXT.upgrade_cost(level + 1)
 	var missing := {}
 	for key: String in cost_values:
 		var have := int(s.wallet[key])
@@ -902,6 +957,20 @@ func _refresh_upgrade(game: RefCounted, slot: int) -> void:
 	confirm.visible = true
 	confirm.text = "Construiește" if level == 0 else "Îmbunătățește"
 	confirm.disabled = not affordable or game.busy
+
+
+## Level marks: one per possible level; gold = working, red = damaged, grey = not built yet.
+func _refresh_ranks(built: int, working: int, top_level: int) -> void:
+	while ranks.get_child_count() < top_level:
+		var mark := ColorRect.new()
+		mark.custom_minimum_size = Vector2(24,4)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ranks.add_child(mark)
+	for i in range(ranks.get_child_count()):
+		var mark := ranks.get_child(i) as ColorRect
+		mark.visible = i < top_level
+		mark.color = GOLD if i < working else (LOW_TINT if i < built else Color("#4e7779"))
+
 
 func _button(caption: String, action: Callable, primary := false) -> Button:
 	var button := super(caption,action,primary)
@@ -941,6 +1010,9 @@ func _button(caption: String, action: Callable, primary := false) -> Button:
 	return button
 
 func _layout() -> void:
+	# A deferred call can arrive after the HUD left the tree (profile switch).
+	if not is_inside_tree():
+		return
 	super()
 	if crystal_chip:
 		crystal_chip.reset_size()

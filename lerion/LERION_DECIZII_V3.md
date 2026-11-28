@@ -25,3 +25,7 @@
 ## Ce nu e definitiv încă
 - Economia și numerele precise (36 căsuțe, premii, multiplicatori, 30 aruncări pentru cristal): **valori recomandate pentru primul test**, ușor configurabile, nu au fost validate cu jucători.
 - Numărul exact de animații, tipurile secundare de căsuțe și valoarea bonusului START se pot ajusta după prototip.
+
+## Actualizări Etapele 4.4–4.5 (au prioritate față de regulile de mai sus în caz de conflict)
+- Tabla definitivă cu 36 de căsuțe și multiplicator x1–x10: `docs/ETAPA_4_4_TABLA_MULTIPLICATOR.md`.
+- Clădiri: niveluri 0–5, Mina de Cristale 0–3; costuri 1.000/10 → 30.000/100; bonusuri pe nivel funcțional; avarii (max 2), reparații (25%, Mina 100%), „Ultima linie de apărare”; Mina cu cicluri manuale de 24 h; Moara +0…25% pe toată energia din premii: `docs/ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md`.

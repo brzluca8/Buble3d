@@ -75,8 +75,8 @@ func texts() -> void:
 	check(Hud.shortage_text(0,1) == "Îți lipsește 1 punct de construcție.","Lipsă un punct")
 	check(Hud.shortage_text(10,25) == "Îți lipsesc 10 monede și 25 de puncte de construcție.","Lipsă ambele")
 	check(Hud.shortage_text(0,0) == "","Fără lipsă")
-	for level in range(4):
-		check(Screen.tile_reward(level) == [2,3,4,5][level],"Tabel recompense Atelier nivel %d" % level)
+	for level in range(6):
+		check(Screen.tile_reward(level) == [3,4,6,9,13,18][level],"Tabel recompense Atelier nivel %d" % level)
 
 
 func land_on_construction(game: Profile) -> int:
@@ -93,10 +93,10 @@ func land_on_construction(game: Profile) -> int:
 
 func landing_rewards(game: Profile) -> void:
 	var slot: int = game.building_slot("left_mid")
-	for level in range(4):
+	for level in range(6):
 		check(game.set_level(slot,level),"Atelier nivel %d" % level)
 		var before := await land_on_construction(game)
-		var expected: int = [2,3,4,5][level]
+		var expected: int = [3,4,6,9,13,18][level]
 		check(int(game.state.wallet.build_points) == before + expected,"Wallet +%d la nivelul %d" % [expected,level])
 		var landing: Dictionary = game.state.last_roll.landing
 		check(landing.resource == "build_points" and int(landing.amount) == expected and int(landing.multiplier) == 1 and landing.tile == "construction","Chitanța aterizării nivel %d" % level)
@@ -123,7 +123,7 @@ func landing_rewards(game: Profile) -> void:
 	# The Workshop panel reads the new level and the hammer tiles of the whole loop.
 	map._select_at(map.camera.unproject_position(map.plots.get_child(slot).position + Vector3.UP*0.3))
 	await frames()
-	check(map.selected_plot == slot and map.hud.level_line.text.begins_with("MAXIM") and map.hud.bonus_now.text == "+5 puncte de construcție","Atelier la maxim în panou")
+	check(map.selected_plot == slot and map.hud.level_line.text.begins_with("MAXIM") and map.hud.bonus_now.text == "+18 puncte de construcție","Atelier la maxim în panou")
 	check(map.hud.price.text.contains("%d căsuțe cu ciocan" % ECONOMY.tiles_for("left_mid",RULES.tile_count).size()),"Bonus global pe toate căsuțele")
 	map._deselect()
 	game.set_level(slot,0)
@@ -202,17 +202,17 @@ func upgrades(game: Profile) -> void:
 		await frames()
 		if str(entry[2]).is_empty():
 			check(game.state.levels[slot] == 2 and game.state.wallet.coins == wallet.coins - cost.coins and game.state.wallet.build_points == wallet.build_points - cost.build_points,"Upgrade deduce exact ambele resurse")
-			check(map.hud.build_stat.text == str(game.state.wallet.build_points) and map.hud.bonus_now.text.begins_with("+125 / +250 / +500 monede"),"HUD și panou după upgrade")
+			check(map.hud.build_stat.text == str(game.state.wallet.build_points) and map.hud.bonus_now.text.begins_with("+170 / +340 / +680 monede"),"HUD și panou după upgrade")
 			check(Save.new(Profile.PREFIX).state.wallet.build_points == wallet.build_points - cost.build_points,"Deducerea salvată")
 		else:
 			check(game.state.levels[slot] == 1 and game.state.wallet == wallet,"Upgrade refuzat fără cost")
 		map._deselect()
-	check(game.set_level(slot,3),"Nivel maxim")
+	check(game.set_level(slot,game.max_level(slot)),"Nivel maxim")
 	await upgrade_state(game,slot,99999,999)
 	check(map.hud.level_line.text.begins_with("MAXIM") and not map.hud.confirm.visible and not map.hud.cost_box.visible and map.hud.bonus_now_caption.text == "Bonus final","Ecran MAXIM fără buton activ")
 	var wallet: Dictionary = game.state.wallet.duplicate()
-	map._upgrade(slot,3)
-	check(game.state.levels[slot] == 3 and game.state.wallet == wallet,"Nicio plată peste maxim")
+	map._upgrade(slot,game.max_level(slot))
+	check(game.state.levels[slot] == game.max_level(slot) and game.state.wallet == wallet,"Nicio plată peste maxim")
 	map._deselect()
 
 
@@ -226,8 +226,8 @@ func build_window(game: Profile) -> void:
 	var screen: Screen = map.build_screen
 	check(screen.is_open(),"Ciocanul deschide fereastra")
 	check(screen.balance.text == "64","Fereastra arată soldul real")
-	check(screen.reward.text.begins_with("+4 puncte de construcție"),"Recompensa după nivelul Atelierului")
-	check(screen.reward_next.text.contains("La nivelul 3: +5"),"Recompensa următoare")
+	check(screen.reward.text.begins_with("+6 puncte de construcție"),"Recompensa după nivelul Atelierului")
+	check(screen.reward_next.text.contains("La nivelul 3: +9"),"Recompensa următoare")
 	check(screen.note.text.contains("tuturor căsuțelor de construcție"),"Mențiunea bonusului global")
 	check(screen.sources.text.contains("%d căsuțe cu ciocan" % ECONOMY.tiles_for("left_mid",RULES.tile_count).size()),"Numărul de căsuțe citit din traseu")
 	var rect: Rect2 = screen.panel.get_global_rect()
@@ -248,15 +248,15 @@ func interrupted(game: Profile) -> void:
 	game.set_level(game.building_slot("left_mid"),1)
 	var before := await land_on_construction(game)
 	var saved: Dictionary = game.state.duplicate(true)
-	check(game.busy and saved.wallet.build_points == before + 3,"Tranzacție confirmată înaintea mersului")
+	check(game.busy and saved.wallet.build_points == before + 4,"Tranzacție confirmată înaintea mersului")
 	map.free()
 	map = BOARD.instantiate()
 	map.save_prefix = Profile.PREFIX
 	root.add_child(map)
 	await frames()
 	var again: Profile = map.game
-	check(again.state.wallet.build_points == before + 3 and not again.busy,"Restart: punctele o singură dată")
-	check(map.hud.build_stat.text == str(before + 3),"Restart: HUD cu soldul salvat")
+	check(again.state.wallet.build_points == before + 4 and not again.busy,"Restart: punctele o singură dată")
+	check(map.hud.build_stat.text == str(before + 4),"Restart: HUD cu soldul salvat")
 	check(again.state.board_position_index == 2 and map.visual_tile == 2,"Restart: Lerik pe căsuța confirmată")
 
 

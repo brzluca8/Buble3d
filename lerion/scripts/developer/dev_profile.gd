@@ -275,10 +275,42 @@ func teleport(tile: int) -> bool:
 	return _commit(next)
 
 func set_level(slot: int, level: int) -> bool:
-	if not allowed() or busy or slot < 0 or slot >= 6 or level < 0 or level > 3:
+	if not allowed() or busy or slot < 0 or slot >= 6 or level < 0 or level > max_level(slot):
 		return false
 	var next := state.duplicate(true)
 	next.levels[slot] = level
+	# Damage can never exceed the built level.
+	next.damage[slot] = mini(int(next.damage[slot]),mini(level,ECONOMY.max_damage))
+	op = "level %d=%d" % [slot,level]
+	return _commit(next)
+
+## Direct damage for tests (0..2, at most the built level). No shield is used: this is not an attack.
+func set_damage(slot: int, count: int) -> bool:
+	if not allowed() or busy or slot < 0 or slot >= 6 or count < 0 or count > mini(ECONOMY.max_damage,int(state.levels[slot])):
+		return false
+	var next := state.duplicate(true)
+	next.damage[slot] = count
+	op = "damage %d=%d" % [slot,count]
+	return _commit(next)
+
+## A complete simulated attack (shield first, Mine rule), through the prepared Etapa 4.7 path.
+func simulate_attack(slot: int) -> Dictionary:
+	if not allowed():
+		return {}
+	op = "attack %d" % slot
+	var receipt := resolve_attack(slot)
+	op = ""
+	return receipt
+
+## Moves the running Mine cycle so it ends now (keeps its 24 h length and its id).
+func finish_mine_cycle() -> bool:
+	if not allowed() or busy or state.mine.state != "producing":
+		return false
+	var now := Energy.effective_now(state,clock())
+	var next := state.duplicate(true)
+	next.mine.end = now
+	next.mine.start = now - ECONOMY.mine_cycle_seconds
+	op = "mine_finish"
 	return _commit(next)
 
 func save_manual() -> bool:

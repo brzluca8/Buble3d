@@ -19,11 +19,20 @@ extends Resource
 @export var level_tables: Dictionary
 ## Building id -> category shown in the building panel ("coin", "construction", "magic", ...).
 @export var building_categories: Dictionary
+## Etapa 4.5: per-building rules ({"max_level", "repair_percent"}), the shared upgrade price list
+## (index 0 = level 0 -> 1), damage limit, Mine cycle and the village growth factor.
+@export var building_rules: Dictionary
+@export var upgrade_costs: Array
+@export var max_damage := 2
+@export var mine_cycle_seconds := 86400
+## Village being played (0 = Satul Trăsniților, factor 1.0). Each later village multiplies economic
+## values by `village_growth` once; it is never compounded with the previous village's bonus.
+@export var village_index := 0
+@export var village_growth := 1.6
 @export var start_coins := 100
 @export var shield_capacity := 3
 ## Shields given to new profiles and to saves migrated from version 7 or older.
 @export var shields_initial := 0
-const EVENTS := preload("res://scripts/economy/event_service.gd")
 ## Every resource a receipt may name. Old units (fragments, quest tokens, energy) stay known so that
 ## receipts written by earlier versions keep loading.
 const UNITS := {"coins":["monedă","monede"], "fragments":["fragment","fragmente"],
@@ -80,16 +89,77 @@ func max_table_level(building: String) -> int:
 
 
 ## Value of one tile at x1 for the given level of its building. Integer, rounded half up.
+## Coins and build points follow the village factor (1.0 for the first village); energy and MAGIC do not.
 func tile_amount(type: String, level: int) -> int:
 	var r := rule(type)
+	var value := 0
 	match str(r.get("scale","fixed")):
 		"percent":
-			return (int(r.base)*level_value(str(r.building),level) + 50)/100
+			value = (int(r.base)*level_value(str(r.building),level) + 50)/100
 		"table":
-			return level_value(str(r.building),level)
+			value = level_value(str(r.building),level)
 		"fixed":
-			return int(r.get("base",0))
-	return 0
+			value = int(r.get("base",0))
+	return scaled(value) if str(r.get("resource","")) in ["coins","build_points"] else value
+
+
+# ---- Buildings (Etapa 4.5) ------------------------------------------------------------------------
+
+## Economic factor of the current village: growth ^ index (1.0, 1.6, 2.56 ...).
+func village_factor(index := -1) -> float:
+	return pow(village_growth,village_index if index < 0 else index)
+
+
+## Applies the village factor once, rounded half up. Identity for the first village.
+func scaled(value: int, index := -1) -> int:
+	var factor := village_factor(index)
+	return value if is_equal_approx(factor,1.0) else floori(value*factor + 0.5)
+
+
+func max_level(building: String) -> int:
+	return int(building_rules.get(building,{}).get("max_level",0))
+
+
+## Price of reaching `target` (1..5), in the current village.
+func upgrade_cost(target: int) -> Dictionary:
+	if target < 1 or target > upgrade_costs.size():
+		return {}
+	var price: Dictionary = upgrade_costs[target - 1]
+	return {"coins":scaled(int(price.coins)),"build_points":scaled(int(price.build_points))}
+
+
+## Built level minus active damage, never below 0.
+static func functional_level(built: int, damage: int) -> int:
+	return maxi(0,built - damage)
+
+
+## Coins to restore functional level `from` -> `from + 1`: a share of that level's coin price.
+## Build points are never charged for repairs.
+func repair_cost(building: String, from: int) -> int:
+	var price := upgrade_cost(from + 1)
+	if price.is_empty():
+		return 0
+	return (int(price.coins)*int(building_rules.get(building,{}).get("repair_percent",25)) + 50)/100
+
+
+## Mill: extra energy from rewards, percent at a functional level.
+func mill_percent(level: int) -> int:
+	return level_value("right_top",level)
+
+
+## Inn: extra coins for the attacker from attacks and heists, percent at a functional level.
+func inn_percent(level: int) -> int:
+	return level_value("right_bottom",level)
+
+
+## Inn bonus applied once to the attacker's coins. The victim only ever loses `base`.
+func inn_reward(base: int, level: int) -> int:
+	return (base*(100 + inn_percent(level)) + 50)/100
+
+
+## Rare crystals produced by one 24 h Mine cycle at a functional level (0..3).
+func mine_crystals(level: int) -> int:
+	return level_value("left_top",level)
 
 
 ## Receipt for landing on `index` with the given building level and roll multiplier.
@@ -125,6 +195,7 @@ func describe(receipt: Dictionary) -> String:
 # Building panel helpers. They read the same tables as the rewards above.
 
 const CATEGORY_TILES := {"coin":"monede","construction":"ciocan","magic":"magie"}
+const BUILDINGS := ["left_top","right_top","left_mid","right_mid","left_bottom","right_bottom"]
 
 
 ## "7 monede", "20 de monede", "1 monedă": Romanian counts take "de" from 20 upwards (and at 100, 200…).
@@ -151,9 +222,14 @@ func kinds_for(building: String) -> PackedStringArray:
 ## Bonus paid by the tiles of this building at `level` (x1), e.g. "+3 puncte de construcție".
 func bonus_text(building: String, level: int) -> String:
 	var type: String = building_categories.get(building,"")
-	if type == "event_energy":
-		var percent := EVENTS.mill_percent(level)
-		return "+%d%% energie din evenimente" % percent if percent > 0 else "Fără bonus de energie"
+	match type:
+		"energy_bonus":
+			return "+%d%% energie din premii" % mill_percent(level) if mill_percent(level) > 0 else "Fără bonus de energie"
+		"raid_bonus":
+			return "+%d%% monede din atac și jaf" % inn_percent(level) if inn_percent(level) > 0 else "Fără bonus de atac și jaf"
+		"mine":
+			var crystals := mine_crystals(level)
+			return "Nu produce" if crystals == 0 else "%s / 24 h" % count_text(crystals,"cristal","cristale")
 	var kinds := kinds_for(building)
 	if kinds.is_empty():
 		return "Fără căsuțe pe tabla actuală"
@@ -167,8 +243,13 @@ func bonus_text(building: String, level: int) -> String:
 ## Where the bonus applies, read from the 36-tile layout.
 func scope_text(building: String, count: int) -> String:
 	var type: String = building_categories.get(building,"")
-	if type == "event_energy":
-		return "Se aplică energiei primite din recompensele evenimentelor."
+	match type:
+		"energy_bonus":
+			return "Se aplică energiei din căsuțele de energie, din Ruleta Magică și din evenimente (nu regenerării)."
+		"raid_bonus":
+			return "Mărește monedele atacatorului din atacurile lui Pufi și jafurile lui Pongo. Devine activ odată cu atacul și jaful (Etapa 4.7)."
+		"mine":
+			return "Producție pornită manual, câte un ciclu de 24 de ore. Cristalele rare se colectează la final."
 	var tiles := tiles_for(building,count).size()
 	if tiles == 0:
 		return "Nicio căsuță a tablei din Etapa 4.4 nu folosește această clădire. Nivelul se păstrează pentru etapele următoare."
@@ -176,6 +257,7 @@ func scope_text(building: String, count: int) -> String:
 
 
 func preview(building: String, level: int) -> String:
-	var heading := "Nivel maxim" if level >= 3 else "Nivel %d → %d" % [level, level + 1]
-	var change := bonus_text(building,level) if level >= 3 else "%s → %s" % [bonus_text(building,level),bonus_text(building,level + 1)]
+	var top := max_level(building)
+	var heading := "Nivel maxim" if level >= top else "Nivel %d → %d" % [level, level + 1]
+	var change := bonus_text(building,level) if level >= top else "%s → %s" % [bonus_text(building,level),bonus_text(building,level + 1)]
 	return "%s\n%s" % [heading,change]

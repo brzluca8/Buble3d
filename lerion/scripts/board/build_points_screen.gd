@@ -197,7 +197,7 @@ func refresh() -> void:
 	var s: Dictionary = game.state
 	balance.text = str(int(s.wallet.build_points))
 	var level := workshop_level()
-	var top: int = game.cfg.buildings.max_level
+	var top: int = game.max_level(game.building_slot(WORKSHOP))
 	var slot: int = game.building_slot(WORKSHOP)
 	var workshop: String = game.cfg.buildings.positions[slot].building if slot >= 0 else "Atelierul lui Pongo"
 	reward.text = "+%s pe fiecare căsuță (x1)" % ECONOMY.amount_text("build_points",tile_reward(level))
@@ -208,7 +208,7 @@ func refresh() -> void:
 	uses.text = "Împreună cu monedele, plătesc construcția și îmbunătățirea celor șase clădiri ale regatului."
 	var steps := PackedStringArray()
 	for next_level in range(1,top + 1):
-		var cost: Dictionary = game.cfg.buildings.costs_to_reach_level[str(next_level)]
+		var cost: Dictionary = ECONOMY.upgrade_cost(next_level)
 		steps.append("nivel %d: %d" % [next_level,int(cost.build_points)])
 	costs.text = "Necesar pe clădire · " + " · ".join(steps)
 	var tiles := ECONOMY.tiles_for(WORKSHOP,RULES.tile_count).size()

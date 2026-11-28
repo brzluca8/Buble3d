@@ -426,26 +426,79 @@ func apply_speed() -> void:
 		map.travel.set_speed_scale(speed)
 		map.dice.motion.set_speed_scale(speed)
 
+var building_labels := {}
+
+## Etapa 4.5: built level (0..max per building), damage (0..2), functional level, repairs,
+## complete simulated attacks, the Mine cycle and the Inn / Mill bonus calculators.
 func _buildings(col: Node) -> void:
+	label(col,"MODIFICĂRI REALE în profilul DEBUG. Avaria directă nu consumă scuturi; «Atac complet» folosește întâi un scut.")
 	for slot in range(6):
 		var building: Dictionary = map.game.cfg.buildings.positions[slot]
-		label(col,building.building)
-		for level in range(4):
-			label(col,map.game.ECONOMY.preview(building.id,level))
-		var controls := row(col)
-		var level := number(controls,3,int(map.game.state.levels[slot]))
-		button(controls,"Setează nivel",func() -> void: result(map.game.set_level(slot,int(level.value))))
+		var top: int = map.game.max_level(slot)
+		label(col,"%s · maxim %d" % [building.building,top])
+		building_labels[slot] = label(col,"")
+		building_labels[slot].add_theme_color_override("font_color",Color("#b7f5e8"))
+		var levels := row(col)
+		var level := number(levels,top,int(map.game.state.levels[slot]))
+		button(levels,"Setează nivel",func() -> void: result(map.game.set_level(slot,int(level.value)),"%s: nivel construit %d." % [building.building,int(level.value)]))
+		var hurts := row(col)
+		var hurt := number(hurts,2,map.game.damage(slot))
+		button(hurts,"Setează avarii",func() -> void: result(map.game.set_damage(slot,int(hurt.value)),"%s: %d avarii, nivel funcțional %d." % [building.building,int(hurt.value),map.game.functional_level(slot)]))
+		var fixes := row(col)
+		button(fixes,"Repară 1",func() -> void: _debug_repair(slot,false))
+		button(fixes,"Repară complet",func() -> void: _debug_repair(slot,true))
+		button(fixes,"Atac complet",func() -> void:
+			var receipt: Dictionary = map.game.simulate_attack(slot)
+			var outcome: String = {"blocked":"blocat de un scut","damaged":"avarie aplicată","refused":"refuzat · " + map.game.last_refusal}.get(receipt.get("result",""),"eșuat")
+			result(not receipt.is_empty(),"%s: atac %s." % [building.building,outcome]))
 		button(col,"Testează upgrade-ul cu cost",func() -> void:
 			if map.game.busy:
 				return
 			var current: int = map.game.state.levels[slot]
-			if current == 3:
-				status.text = "Nivel maxim. Setează un nivel mai mic pentru test."
+			var why: String = map.game.upgrade_block(slot)
+			if not why.is_empty():
+				confirm(false,"%s: %s" % [building.building,why])
 				return
 			close_panel()
 			map.selected_plot = slot
 			map._refresh()
 			map._upgrade(slot,current))
+	label(col,"Mina de Cristale · ciclu de 24 h (timpul simulat folosește ceasul DEBUG, nu ceasul sistemului)")
+	var mine := row(col)
+	button(mine,"Pornește",func() -> void:
+		var receipt: Dictionary = map.game.start_mine()
+		result(not receipt.is_empty(),"Mina: ciclul #%d pornit." % int(receipt.get("cycle_id",0)) if not receipt.is_empty() else map.game.last_refusal))
+	button(mine,"+12 h",func() -> void: result(map.game.advance_time(12*3600),"Ceas DEBUG +12 h."))
+	button(mine,"Termină ciclul",func() -> void: result(map.game.finish_mine_cycle(),"Ciclul Minei s-a încheiat."))
+	var mine2 := row(col)
+	button(mine2,"Colectează",func() -> void:
+		var receipt: Dictionary = map.game.collect_mine()
+		if receipt.is_empty():
+			confirm(false,"Colectare refuzată: " + map.game.last_refusal)
+		else:
+			result(true,"Mina: +%d cristale (ciclul #%d)." % [int(receipt.crystals),int(receipt.cycle_id)]))
+	button(mine2,"Mina atacabilă?",func() -> void:
+		confirm(true,"Ultima linie de apărare: Mina este %s." % ("ATACABILĂ (toate cele 5 clădiri au avarii)" if map.game.mine_attackable() else "PROTEJATĂ (o clădire de pază e intactă)")))
+	button(mine2,"Fereastra Minei",func() -> void:
+		close_panel()
+		map.open_mine())
+	label(col,"Scuturi: «Atac complet» consumă un scut; căsuța SCUT le reîncarcă (vezi «Zaruri și traseu»).")
+	label(col,"Calculator bonusuri (fără tranzacție)")
+	var calc := row(col)
+	button(calc,"Han · 1000 monede",func() -> void:
+		var level: int = map.game.functional_level(map.game.building_slot("right_bottom"))
+		confirm(true,"Han nivel funcțional %d: jaf de 1000 → %d monede pentru atacator (victima pierde doar 1000). Activ din Etapa 4.7." % [level,map.game.ECONOMY.inn_reward(1000,level)]))
+	button(calc,"Moară · 100 energie",func() -> void:
+		confirm(true,"Moara: +%d%% → un premiu de 100 energie devine %d. Regenerarea nu primește bonus." % [map.game.mill_percent(),Energy.with_bonus(100,map.game.mill_percent())]))
+
+
+func _debug_repair(slot: int, full: bool) -> void:
+	var receipt: Dictionary = map.game.repair(slot,full)
+	if receipt.is_empty():
+		confirm(false,"Reparație refuzată: " + (map.game.last_refusal if not map.game.last_refusal.is_empty() else "fără avarii."))
+		return
+	result(true,"Reparat %d nivel(uri) · −%d monede · nivel funcțional %d." % [int(receipt.levels),int(receipt.coins),int(receipt.functional)])
+
 
 func _energy(col: Node) -> void:
 	label(col,"Energie · valorile se aplică numai profilului DEBUG. Costul aruncării și regenerarea sunt în assets/board/rules.tres.")
@@ -1045,6 +1098,11 @@ func refresh_data() -> void:
 	if active and is_instance_valid(diagnostic):
 		diagnostic.text = JSON.stringify(map.game.state,"  ")
 	if active:
+		for slot: int in building_labels:
+			var g = map.game
+			building_labels[slot].text = "Construit %d/%d · avarii %d · funcțional %d · bonus: %s%s" % [int(g.state.levels[slot]),g.max_level(slot),g.damage(slot),
+				g.functional_level(slot),g.ECONOMY.bonus_text(g.building_id(slot),g.functional_level(slot)),
+				"" if g.damage(slot) == 0 else " · reparare completă %d monede" % g.repair_price(slot)]
 		for key: String in balance_labels:
 			balance_labels[key].text = "Sold actual: %d" % (int(map.game.state.get("shields",0)) if key == "shields" else int(map.game.state.wallet.get(key,0)))
 		status.text = "DEBUG · căsuța %d · energie %d · niveluri %s" % [map.game.state.board_position_index,map.game.state.energy,str(map.game.state.levels)]
@@ -1064,7 +1122,7 @@ func _refresh_live() -> void:
 		var upcoming := Events.next_milestone(ev)
 		event_status.text = "%s · %s · puncte %d · timp rămas %s · revendicate %s · următorul prag %s · Moara +%d%%" % [def.name,Events.status(ev,now),
 			int(ev.points),map.event_screen.time_text(Events.remaining(ev,now)),str(ev.claimed),
-			"—" if upcoming.is_empty() else str(int(upcoming.points)),Events.mill_percent(map.game.mill_level())]
+			"—" if upcoming.is_empty() else str(int(upcoming.points)),map.game.mill_percent()]
 
 func _process(delta: float) -> void:
 	if not active or not cover.visible or not is_instance_valid(energy_status):

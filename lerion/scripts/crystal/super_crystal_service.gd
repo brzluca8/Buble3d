@@ -5,6 +5,7 @@ extends RefCounted
 
 const CONFIG := preload("res://CONFIG/super_crystal.json")
 const RULES := preload("res://assets/board/rules.tres")
+const ENERGY := preload("res://scripts/economy/energy_service.gd")
 const CHEST_KINDS := ["wood","silver","gold"]
 
 
@@ -81,7 +82,8 @@ static func draw(rng: RandomNumberGenerator, forced := "") -> String:
 
 
 ## Applies one spin to a state copy. Returns the receipt, or {} when the crystal is not charged.
-static func spin(next: Dictionary, prize_id: String) -> Dictionary:
+## `bonus_percent`: Mill bonus on energy prizes (Etapa 4.5), applied once through the energy service.
+static func spin(next: Dictionary, prize_id: String, bonus_percent := 0) -> Dictionary:
 	var item := prize(prize_id)
 	if item.is_empty() or not is_ready(next):
 		return {}
@@ -89,7 +91,10 @@ static func spin(next: Dictionary, prize_id: String) -> Dictionary:
 		"kind": item.kind, "amount": int(item.amount), "chest": str(item.get("chest", "")), "presented": false}
 	if item.kind == "energy":
 		# Special energy may exceed the normal cap; regeneration stops at or above it.
-		next.energy = mini(energy_limit(), int(next.energy) + int(item.amount))
+		var granted := ENERGY.grant_reward(next, int(item.amount), bonus_percent)
+		receipt.amount = int(granted.requested)
+		receipt.base_amount = int(item.amount)
+		receipt.bonus_percent = bonus_percent
 	else:
 		var chests: Dictionary = next.chests
 		chests[item.chest] = int(chests.get(item.chest, 0)) + int(item.amount)

@@ -6,6 +6,7 @@ extends RefCounted
 ## A server can replace the client calls by the same functions without changing the receipts.
 const CONFIG := preload("res://CONFIG/events.json")
 const RULES := preload("res://assets/board/rules.tres")
+const ENERGY := preload("res://scripts/economy/energy_service.gd")
 const HISTORY_LIMIT := 10
 
 
@@ -139,19 +140,11 @@ static func next_milestone(ev: Dictionary) -> Dictionary:
 	return {}
 
 
-static func mill_percent(mill_level: int) -> int:
-	var table: Array = CONFIG.data.mill_event_energy_bonus_percent
-	return int(table[clampi(mill_level, 0, table.size() - 1)])
-
-
-## Energy of an event reward after the Mill bonus. Chests are never multiplied.
-static func energy_amount(base: int, mill_level: int) -> int:
-	return roundi(float(base) * (100 + mill_percent(mill_level)) / 100.0)
-
-
 ## One claim: marks the milestone and grants the reward on `next`, or returns {} and changes
 ## nothing. The id is stored first, so the same reward can never be granted twice.
-static func claim(next: Dictionary, milestone_id: String, now: int, mill_level := 0) -> Dictionary:
+## Etapa 4.5: `bonus_percent` is the Mill bonus from the shared energy service (functional level);
+## the old event-only Mill table is no longer used, so the bonus is applied exactly once.
+static func claim(next: Dictionary, milestone_id: String, now: int, bonus_percent := 0) -> Dictionary:
 	empty_fields(next)
 	if not can_claim(next.event, milestone_id, now):
 		return {}
@@ -159,9 +152,10 @@ static func claim(next: Dictionary, milestone_id: String, now: int, mill_level :
 	var receipt := {"event": next.event.id, "milestone": milestone_id, "kind": item.kind, "amount": int(item.amount),
 		"chest": str(item.get("chest", "")), "base_amount": int(item.amount), "bonus_percent": 0}
 	if item.kind == "energy":
-		receipt.bonus_percent = mill_percent(mill_level)
-		receipt.amount = energy_amount(int(item.amount), mill_level)
-		next.energy = mini(RULES.energy_hard_cap, int(next.energy) + int(receipt.amount))
+		var granted := ENERGY.grant_reward(next, int(item.amount), bonus_percent)
+		receipt.bonus_percent = bonus_percent
+		receipt.amount = int(granted.requested)
+		receipt.credited = int(granted.amount)
 	else:
 		var chests: Dictionary = next.chests
 		chests[item.chest] = int(chests.get(item.chest, 0)) + int(item.amount)
