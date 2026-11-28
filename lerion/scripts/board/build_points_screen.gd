@@ -188,7 +188,7 @@ func workshop_level() -> int:
 
 ## Build points paid by every construction tile at the given Workshop level.
 static func tile_reward(level: int) -> int:
-	return ECONOMY.amount("construction","build_points",level)
+	return ECONOMY.tile_amount("construction",level)
 
 
 func refresh() -> void:
@@ -200,7 +200,7 @@ func refresh() -> void:
 	var top: int = game.cfg.buildings.max_level
 	var slot: int = game.building_slot(WORKSHOP)
 	var workshop: String = game.cfg.buildings.positions[slot].building if slot >= 0 else "Atelierul lui Pongo"
-	reward.text = "+%s pe fiecare căsuță" % ECONOMY.amount_text("build_points",tile_reward(level))
+	reward.text = "+%s pe fiecare căsuță (x1)" % ECONOMY.amount_text("build_points",tile_reward(level))
 	if level < top:
 		reward_next.text = "%s · nivel %d. La nivelul %d: +%s." % [workshop,level,level + 1,ECONOMY.amount_text("build_points",tile_reward(level + 1))]
 	else:
@@ -212,5 +212,6 @@ func refresh() -> void:
 		steps.append("nivel %d: %d" % [next_level,int(cost.build_points)])
 	costs.text = "Necesar pe clădire · " + " · ".join(steps)
 	var tiles := ECONOMY.tiles_for(WORKSHOP,RULES.tile_count).size()
-	sources.text = "Oprește-te pe una dintre cele %d căsuțe cu ciocan de pe traseu. Punctele se primesc doar pe căsuța unde se oprește Lerik." % tiles
+	var multiplier: int = hud.multiplier
+	sources.text = "Oprește-te pe una dintre cele %d căsuțe cu ciocan de pe traseu. Punctele se primesc doar pe căsuța unde se oprește Lerik și se înmulțesc cu multiplicatorul aruncării (acum x%d: +%d)." % [tiles,multiplier,tile_reward(level)*multiplier]
 	note.text = "Îmbunătățirea Atelierului lui Pongo mărește recompensa tuturor căsuțelor de construcție de pe traseu, nu doar a celor din apropiere."

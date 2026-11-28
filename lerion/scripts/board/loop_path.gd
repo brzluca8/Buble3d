@@ -11,12 +11,17 @@ const ANCHORS := [Vector2(0,9.25), Vector2(1.78,8.90), Vector2(2.68,7.15),
 	Vector2(2.75,-6.03),Vector2(1.62,-6.24),Vector2(0,-6.21)]
 const PALETTE := ["f3ca86","ffdda2","efbc7a"]
 ## Each category gets its own hue so a tile reads at a glance; the sandy palette still alternates underneath.
-const CATEGORY_TINT := {"coin": "f9d47a", "crystal": "9fdcea", "construction": "f7b37c", "magic": "b3a0e6", "quest": "a6dc98"}
+const CATEGORY_TINT := {"coin_small": "f9d47a", "coin_medium": "f6c35a", "coin_large": "f2ab3c", "construction": "f7b37c",
+	"magic": "b3a0e6", "attack": "f19ab8", "heist": "a6dc98", "energy_1": "dcf09a", "energy_2": "cfe980", "energy_3": "c2e266", "shield": "9fc4f2"}
 const ECONOMY := preload("res://assets/board/economy.tres")
+## Etapa 4.4 tile symbols. Kinds without an entry (START) keep the painted arrow.
 const ICONS := {
-	"coin":preload("res://assets/crystal/coin.svg"), "crystal":preload("res://assets/crystal/crystal.svg"),
-	"construction":preload("res://assets/crystal/hammer.svg"), "energy":preload("res://assets/crystal/energy.svg"),
-	"magic":preload("res://assets/crystal/chaos.svg"), "quest":preload("res://assets/crystal/challenge.svg")}
+	"coin_small":preload("res://assets/board/tiles/coin_small.svg"), "coin_medium":preload("res://assets/board/tiles/coin_medium.svg"),
+	"coin_large":preload("res://assets/board/tiles/coin_large.svg"), "construction":preload("res://assets/crystal/hammer.svg"),
+	"magic":preload("res://assets/crystal/chaos.svg"), "attack":preload("res://assets/board/tiles/attack.svg"),
+	"heist":preload("res://assets/board/tiles/heist.svg"), "shield":preload("res://assets/board/tiles/shield.svg"),
+	"energy_1":preload("res://assets/board/tiles/energy_1.svg"), "energy_2":preload("res://assets/board/tiles/energy_2.svg"),
+	"energy_3":preload("res://assets/board/tiles/energy_3.svg")}
 @onready var studs := MultiMeshInstance3D.new()
 var markers: Array[MeshInstance3D] = []
 var selected_tiles := PackedInt32Array()

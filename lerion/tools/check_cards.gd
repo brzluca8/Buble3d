@@ -109,7 +109,7 @@ func draws() -> void:
 func transaction() -> void:
 	var p := prefix + "_tx"
 	var game := Save.new(p)
-	check(game.state.version == 7 and game.state.cards == {} and game.state.chests_opened == 0 and game.state.last_open.is_empty(),"Salvare nouă v7, fără cărți")
+	check(game.state.version == Save.VERSION and game.state.cards == {} and game.state.chests_opened == 0 and game.state.last_open.is_empty(),"Salvare nouă (versiunea curentă), fără cărți")
 	check(game.open_chest("wood").is_empty() and game.state.seq == 1 or game.open_chest("wood").is_empty(),"Fără cufăr: refuzat")
 	var untouched: Dictionary = game.state.duplicate(true)
 	check(game.open_chest("platinum").is_empty() and game.state == untouched,"Tip necunoscut: refuzat")
@@ -180,12 +180,12 @@ func compatibility() -> void:
 	game._commit(old)
 	var hashes := _hashes(p)
 	var loaded := Save.new(p)
-	check(loaded.error.is_empty() and loaded.state.version == 7,"Salvare v6 încărcată")
-	check(loaded.state.chests == old.chests and loaded.state.wallet == old.wallet and loaded.state.levels == old.levels and loaded.state.energy == 130 and loaded.state.board_position_index == 19 and loaded.state.crystal_charge == 12,"Progresul și cuferele v6 rămân")
+	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"Salvare v6 încărcată")
+	check(loaded.state.chests == old.chests and loaded.state.wallet == old.wallet.merged({"magic_points":0}) and loaded.state.levels == old.levels and loaded.state.energy == 130 and loaded.state.board_position_index == 19 and loaded.state.crystal_charge == 12,"Progresul și cuferele v6 rămân")
 	check(loaded.state.cards == {} and loaded.state.chests_opened == 0 and loaded.state.last_open.is_empty(),"Câmpuri noi neutre")
 	check(hashes == _hashes(p),"Încărcarea nu rescrie salvarea v6")
 	var receipt := loaded.open_chest("gold")
-	check(not receipt.is_empty() and Save.new(p).state.version == 7 and Save.new(p).state.chests.gold == 2,"Prima deschidere scrie v7")
+	check(not receipt.is_empty() and Save.new(p).state.version == Save.VERSION and Save.new(p).state.chests.gold == 2,"Prima deschidere scrie versiunea curentă")
 	_clean(p)
 
 

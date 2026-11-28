@@ -106,3 +106,7 @@ Pagina „Animații și momente”: comutatoare pentru animații ambientale, par
 ## Extensii Etapa 4.3
 
 Pagina „Resurse” face **modificări reale**, salvate numai în profilul DEBUG: Setează, Adaugă și Zero pentru monede, fragmente, puncte de construcție și jetoane, cu „Sold actual” și o confirmare persistentă (✔ sau ✖, cu soldul înainte și după). Efectele din „Efecte vizuale” sunt **demonstrații** marcate ca atare și nu schimbă și nu afișează niciun sold.
+
+## Extensii Etapa 4.4
+
+„Resurse”: puncte MAGIE și scuturi (0–3). „Zaruri și traseu”: alegerea multiplicatorului (același cu cel din HUD), aterizare forțată prin tranzacție reală pe fiecare dintre cele 11 tipuri de căsuță și testul „x10 cu 7 energie” (refuz verificat, fără consum). Vezi [ETAPA_4_4_TABLA_MULTIPLICATOR.md](ETAPA_4_4_TABLA_MULTIPLICATOR.md).

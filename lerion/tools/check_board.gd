@@ -149,6 +149,7 @@ func _run() -> void:
 	await process_frame
 	var migrated_wallet: Dictionary = v2.state.wallet.duplicate()
 	migrated_wallet.quest_tokens = 0
+	migrated_wallet.magic_points = 0
 	check(map.game.state.wallet == migrated_wallet and map.game.state.levels == v2.state.levels and map.game.state.energy == v2.state.energy,"Migrare solduri și niveluri V2")
 	check(map.game.state.mode == "board_v3" and map.visual_tile == 0 and map.game.state.crystal_charge == 0,"START separat de V2")
 	await _geometry(map)

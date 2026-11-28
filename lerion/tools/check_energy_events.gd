@@ -49,26 +49,19 @@ func _land(game: PairSave, origin: int, pair: Vector2i, now: int, energy := 50) 
 	return receipt
 
 
+## Etapa 4.4 board (replaces the 7x5 layout without energy tiles). Full distribution checks are in
+## tools/check_board_v44.gd; here: the layout facts the energy and event rules rely on.
 func economy_layout() -> void:
-	var counts := {}
-	for tile in range(36):
-		var type := ECONOMY.kind(tile,36)
-		counts[type] = int(counts.get(type,0)) + 1
-		check(type != "energy","Nicio căsuță de energie: " + str(tile))
-		check(type != ECONOMY.kind((tile+1)%36,36),"Vecine diferite %d→%d" % [tile,(tile+1)%36])
-		check(not (type == ECONOMY.kind((tile+1)%36,36) and type == ECONOMY.kind((tile+2)%36,36)),"Fără triple, inclusiv 35→0")
 	check(ECONOMY.tile_types.size() == 36 and ECONOMY.kind(0,36) == "start","36 de căsuțe, START la 0")
-	check(counts == {"start":1,"coin":7,"crystal":7,"construction":7,"magic":7,"quest":7},"Distribuție 7×5 + START")
-	check(not ECONOMY.payouts.has("energy"),"Fără tabel de plată pentru energie")
 	check(ECONOMY.tiles_for("right_top",36).is_empty(),"Moara nu deține căsuțe")
-	# Neither a tile nor a building table can ever pay energy.
-	var rng := RandomNumberGenerator.new()
+	check(ECONOMY.tiles_of("energy_1",36) == PackedInt32Array([13]) and ECONOMY.tiles_of("energy_2",36) == PackedInt32Array([25]) and ECONOMY.tiles_of("energy_3",36) == PackedInt32Array([32]),"Trei căsuțe de energie: 13, 25, 32")
+	for tile in range(36):
+		check(ECONOMY.kind(tile,36) != ECONOMY.kind((tile+1)%36,36),"Vecine diferite %d→%d" % [tile,(tile+1)%36])
+	# Only the three energy tiles pay energy, at any building level.
 	for tile in range(1,36):
 		for level in range(4):
-			check(ECONOMY.award(tile,36,level,rng).resource != "energy","Premiu de căsuță fără energie")
-	var unchanged := {1:"coin",3:"quest",5:"construction",6:"magic",10:"magic",14:"crystal",30:"quest"}
-	for tile: int in unchanged:
-		check(ECONOMY.kind(tile,36) == unchanged[tile],"Căsuța %d nemodificată" % tile)
+			var paid: bool = ECONOMY.award(tile,36,level,1).get("resource","") == "energy"
+			check(paid == ECONOMY.kind(tile,36).begins_with("energy_"),"Energie numai pe căsuțele de energie")
 
 
 func rules_and_regeneration() -> void:
@@ -143,10 +136,12 @@ func no_tile_energy_loop() -> void:
 		var before: int = game.state.energy
 		var receipt := game.roll(T)
 		game.busy = false
-		wrong += int(game.state.energy != before - 1)
-		landings[str(receipt.landing.get("resource","none"))] = true
-	check(wrong == 0,"3000 aruncări: de fiecare dată exact −1 energie, nicio creditare de pe traseu")
-	check(not landings.has("energy") and landings.has("coins") and landings.has("quest_tokens"),"Resurse câștigate: " + str(landings.keys()))
+		# Etapa 4.4: exactly the roll cost is debited; only an energy tile credits energy, and exactly its receipt.
+		var credited := int(receipt.landing.amount) if receipt.landing.get("resource","") == "energy" else 0
+		wrong += int(game.state.energy != before - 1 + credited)
+		landings[str(receipt.landing.get("resource",receipt.landing.get("action","none")))] = true
+	check(wrong == 0,"3000 aruncări: −1 energie, plus numai energia din chitanța căsuței de energie")
+	check(landings.has("energy") and landings.has("coins") and landings.has("magic_points") and not landings.has("quest_tokens") and not landings.has("fragments"),"Resurse câștigate: " + str(landings.keys()))
 	_clean(p)
 
 
@@ -155,35 +150,37 @@ func event_points_rules() -> void:
 	var game := PairSave.new(p,T)
 	game.state.levels.fill(0)
 	game.state.clock_mark = 0
-	check(game.state.version == 7 and game.state.event.is_empty() and game.state.event_history.is_empty(),"Fără eveniment implicit")
+	check(game.state.version == Save.VERSION and game.state.event.is_empty() and game.state.event_history.is_empty(),"Fără eveniment implicit")
 	var idle := _land(game,2,Vector2i(1,2),T)
 	check(not idle.has("event_points"),"Fără eveniment: fără puncte")
 	check(game.start_event("pufi_festival",T) and not game.start_event("pufi_festival",T),"Pornire o singură dată")
 	var def := Events.definition("pufi_festival")
 	check(def.name == "Festivalul lui Pufi" and int(def.duration_hours) == 48 and game.state.event.end == T + 48*3600,"Festivalul lui Pufi, 48 de ore")
-	# Passing over crystal, construction and magic tiles gives nothing: 2 → 7 (coin) passes 4, 5, 6.
+	# Passing over construction and magic tiles gives nothing: 2 → 7 (shield) passes 3, 4, 5, 6.
 	var points_before: int = game.state.event.points
 	var pass_over := _land(game,2,Vector2i(2,3),T + 10)
-	check(game.state.board_position_index == 7 and ECONOMY.kind(7,36) == "coin" and game.state.event.points == points_before and not pass_over.has("event_points"),"Trecerea peste căsuțe nu dă puncte")
-	# Landing: each category pays exactly its points, on top of the normal reward.
-	var expected := {"crystal":2,"construction":3,"magic":5}
-	var pairs := {"crystal":Vector2i(1,3),"construction":Vector2i(2,3),"magic":Vector2i(3,3)}
-	var tiles := {"crystal":4,"construction":5,"magic":6}
+	check(game.state.board_position_index == 7 and ECONOMY.kind(7,36) == "shield" and game.state.event.points == points_before and not pass_over.has("event_points"),"Trecerea peste căsuțe nu dă puncte")
+	# Landing: each category pays exactly its points, on top of the normal reward (Etapa 4.4 board:
+	# the old crystal tiles no longer exist, construction and magic keep their points).
+	var expected := {"construction":3,"magic":5}
+	var pairs := {"construction":Vector2i(1,1),"magic":Vector2i(2,3)}
+	var tiles := {"construction":2,"magic":5}
 	for kind: String in expected:
 		var before: Dictionary = game.state.duplicate(true)
 		var receipt := _land(game,0,pairs[kind],T + 20)
 		check(game.state.board_position_index == tiles[kind] and ECONOMY.kind(tiles[kind],36) == kind,"Aterizare pe " + kind)
 		check(int(receipt.event_points) == expected[kind] and game.state.event.points == int(before.event.points) + expected[kind],"Puncte " + kind)
 		var resource: String = receipt.landing.resource
+		check(int(receipt.landing.multiplier) == 1 and int(receipt.event_points) == expected[kind],"Puncte de eveniment nemultiplicate")
 		check(game.state.wallet[resource] == before.wallet[resource] + int(receipt.landing.amount),"Premiul obișnuit rămâne, în plus")
-	var plain := {"coin":[7,Vector2i(3,4)],"quest":[3,Vector2i(1,2)]}
+	var plain := {"coin_medium":[4,Vector2i(1,3)],"attack":[3,Vector2i(1,2)]}
 	for kind: String in plain:
 		var before_points: int = game.state.event.points
 		var receipt := _land(game,0,plain[kind][1],T + 30)
 		check(game.state.board_position_index == plain[kind][0] and ECONOMY.kind(plain[kind][0],36) == kind and game.state.event.points == before_points and not receipt.has("event_points"),"Fără puncte pe " + kind)
 	# Not active: after the end the roll gives nothing.
 	var late := _land(game,0,Vector2i(1,3),T + 48*3600 + 1)
-	check(ECONOMY.kind(4,36) == "crystal" and not late.has("event_points"),"După sfârșit: fără puncte")
+	check(ECONOMY.kind(4,36) == "coin_medium" and not late.has("event_points"),"După sfârșit: fără puncte")
 	_clean(p)
 
 
@@ -276,8 +273,8 @@ func crystal_compatibility() -> void:
 	game.acknowledge_spin(int(receipt.id))
 	# Rolls keep charging the crystal while an event runs.
 	var charge: int = game.state.crystal_charge
-	_land(game,0,Vector2i(1,3),T + 2)
-	check(game.state.crystal_charge == charge + 1 and game.state.event.points == points + 2,"Încărcare cristal + puncte în aceeași aruncare")
+	_land(game,0,Vector2i(1,1),T + 2)
+	check(game.state.crystal_charge == charge + 1 and game.state.event.points == points + 3,"Încărcare cristal + puncte în aceeași aruncare")
 	var reload := Save.new(p,T + 3)
 	check(reload.state.event == game.state.event and reload.state.crystal_charge == game.state.crystal_charge and reload.state.chests == game.state.chests,"Salvare comună")
 	_clean(p)
@@ -301,8 +298,8 @@ func migration() -> void:
 	for slot in range(2):
 		hashes.append(FileAccess.get_sha256(game._path(slot)) if FileAccess.file_exists(game._path(slot)) else "")
 	var loaded := Save.new(p,T)
-	check(loaded.error.is_empty() and loaded.state.version == 7,"Salvare v5 încărcată")
-	check(loaded.state.wallet == old.wallet and loaded.state.levels == old.levels and loaded.state.chests == old.chests and loaded.state.crystal_charge == 33 and loaded.state.board_position_index == 21,"Progresul existent rămâne")
+	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"Salvare v5 încărcată")
+	check(loaded.state.wallet == old.wallet.merged({"magic_points":0}) and loaded.state.levels == old.levels and loaded.state.chests == old.chests and loaded.state.crystal_charge == 33 and loaded.state.board_position_index == 21,"Progresul existent rămâne")
 	check(loaded.state.event.is_empty() and loaded.state.clock_mark == 0 and loaded.state.energy == 61,"Energie și câmpuri noi neutre")
 	var again := []
 	for slot in range(2):
@@ -396,7 +393,8 @@ func developer_tools() -> void:
 	var sim_state: Dictionary = profile.state.duplicate(true)
 	for count in [100,1000]:
 		var report: Dictionary = await Simulation.new().run(sim_state,count,self)
-		check(report.completed == count and report.energy_spent == count and report.energy_from_tiles == 0,"Simulare %d: consum de energie, fără venit din căsuțe" % count)
+		# Etapa 4.4: the three energy tiles pay energy, so the simulation reports some income from tiles.
+		check(report.completed == count and report.energy_spent == count and report.energy_from_tiles > 0,"Simulare %d: consum de energie și venit din căsuțele de energie" % count)
 	check(profile.state == sim_state,"Simularea nu scrie în profil")
 	for slot in range(2):
 		DirAccess.remove_absolute(normal._path(slot))
@@ -445,12 +443,13 @@ func scene_flow() -> void:
 		var probe := RandomNumberGenerator.new()
 		probe.seed = attempt
 		var pair := Vector2i(probe.randi_range(1,6),probe.randi_range(1,6))
-		if pair.x + pair.y == 6:
+		if pair.x + pair.y == 5:
 			game.rng.seed = attempt
 			break
 	map._roll()
 	map._finish()
-	check(game.state.board_position_index == 6 and int(game.state.last_roll.get("event_points",0)) == 5 and game.state.event.points == 5,"Aterizare pe magie: +5 puncte")
+	# Etapa 4.4 board: the first magic tile is 5.
+	check(game.state.board_position_index == 5 and int(game.state.last_roll.get("event_points",0)) == 5 and game.state.event.points == 5,"Aterizare pe magie: +5 puncte")
 	var toast_seen := false
 	for child in map.hud.get_children():
 		toast_seen = toast_seen or (child is Label and child.text.contains("+5 puncte · Festivalul lui Pufi"))

@@ -1,15 +1,19 @@
 extends SceneTree
-
+## Board economy in the scene (Etapa 4.4 board): Market flow, building zones, global level bonuses,
+## landing labels, START, interruptions and save migration. Multiplier and per-kind rules are covered
+## in depth by tools/check_board_v44.gd.
 const Scene := preload("res://scenes/board.tscn")
 const Legacy := preload("res://scripts/crystal/progress.gd")
 const Save := preload("res://scripts/board/board_save.gd")
 const Dice := preload("res://scripts/board/dice_roll.gd")
 const ECONOMY := preload("res://assets/board/economy.tres")
+## Expected value at x1 per tile kind and building level (Etapa 4.4, before the Etapa 4.5 tables).
 const EXPECTED := {
-	"coin":{"coins":[100,110,125,150]},
-	"crystal":{"fragments":[5,6,7,8]}, "construction":{"build_points":[2,3,4,5]},
-	"quest":{"quest_tokens":[1,2,3,4]}, "magic":{"coins":[75,83,94,113],"fragments":[2,3,4,5]}}
-const TYPES := ["crystal","event_energy","construction","magic","coin","quest"]
+	"coin_small":{"coins":[100,110,125,150]}, "coin_medium":{"coins":[200,220,250,300]},
+	"coin_large":{"coins":[400,440,500,600]}, "construction":{"build_points":[2,3,4,5]},
+	"magic":{"magic_points":[10,12,14,16]}}
+## Slot order of the building config: Mine, Mill, Workshop, Laboratory, Market, Inn.
+const OWNED := {"left_bottom":["coin_small","coin_medium","coin_large"],"left_mid":["construction"],"right_mid":["magic"]}
 var prefix := "user://rewards_%d_%d" % [OS.get_process_id(),Time.get_ticks_usec()]
 var failures := 0
 var checks := 0
@@ -56,27 +60,29 @@ func prepare(game: RefCounted, origin: int, sum: int, energy := 40) -> void:
 
 func market_flow(map: Node) -> void:
 	map._select_at(map.camera.unproject_position(map.plots.get_child(4).position + Vector3.UP*0.3))
-	check(map.selected_plot == 4 and map.hud.level_line.text == "Nivel 1  →  Nivel 2" and map.hud.bonus_now.text == "+110 monede" and map.hud.bonus_next.text == "+125 de monede" and map.hud.price.text.contains("7 căsuțe cu monede"),"Previzualizarea Pieței")
-	check(map.path.studs.multimesh.instance_count == 7,"Marcaj de nivel pe fiecare dală a Pieței")
-	check(map.path.selected_tiles == PackedInt32Array([1,7,11,13,19,26,32]),"Toate cele șapte dale cu monede")
+	var coin_tiles := ECONOMY.tiles_for("left_bottom",36)
+	check(coin_tiles == PackedInt32Array([1,4,6,9,11,14,17,19,22,24,27,30,33]),"Piața deține toate cele 13 căsuțe de monede")
+	check(map.selected_plot == 4 and map.hud.level_line.text == "Nivel 1  →  Nivel 2" and map.hud.bonus_now.text.begins_with("+110 / +220 / +440 monede") and map.hud.bonus_next.text.begins_with("+125 / +250 / +500 monede") and map.hud.price.text.contains("13 căsuțe cu monede"),"Previzualizarea Pieței")
+	check(map.path.studs.multimesh.instance_count == 13,"Marcaj de nivel pe fiecare dală a Pieței")
+	check(map.path.selected_tiles == coin_tiles,"Toate dalele cu monede")
 	check(map.hud.cost_values.coins.text.ends_with("/ 3000") and map.hud.cost_values.build_points.text.ends_with("/ 25"),"Costul înaintea cumpărării")
 	var coins := int(map.game.state.wallet.coins)
 	var points := int(map.game.state.wallet.build_points)
 	map.hud.confirm.pressed.emit()
-	check(map.path.studs.multimesh.instance_count == 14,"Marcajele de nivel după îmbunătățire")
-	check(map.village.levels[4] == 2 and map.game.state.levels[4] == 2 and map.hud.bonus_now.text == "+125 de monede" and map.hud.bonus_next.text == "+150 de monede","Model și previzualizare după confirmare")
+	check(map.path.studs.multimesh.instance_count == 26,"Marcajele de nivel după îmbunătățire")
+	check(map.village.levels[4] == 2 and map.game.state.levels[4] == 2 and map.hud.bonus_now.text.begins_with("+125 / +250 / +500") and map.hud.bonus_next.text.begins_with("+150 / +300 / +600"),"Model și previzualizare după confirmare")
 	check(map.game.state.wallet.coins == coins-3000 and map.game.state.wallet.build_points == points-25,"Costul cumpărării")
 	map._deselect()
-	prepare(map.game,25,7)
+	prepare(map.game,26,7)
 	coins = int(map.game.state.wallet.coins)
 	map.hud.roll_button.pressed.emit()
 	var confirmed: Dictionary = map.game.state.duplicate(true)
 	map.hud.roll_button.pressed.emit()
 	map.hud.skip.pressed.emit()
 	check(map.game.state == confirmed and not map.game.busy,"Dublu tap + Grăbește păstrează tranzacția")
-	check(map.visual_tile == 32 and map.game.state.wallet.coins == coins+125,"Aterizare pe dală după upgrade")
-	check(map.hud.get_node("Premiu").text == "+125 monede\nPiața Poznașă · niv. 2" and map.path.markers[32].visible,"Suma afișată și lumina dalei")
-	print("Piața · nivel 1 → 2 · dale 1/7/13/19/26/32 · aterizare pe 32 · +125 monede")
+	check(map.visual_tile == 33 and map.game.state.wallet.coins == coins+125,"Aterizare pe dală după upgrade")
+	check(map.hud.get_node("Premiu").text == "+125 monede\nPiața Poznașă · niv. 2" and map.path.markers[33].visible,"Suma afișată și lumina dalei")
+	print("Piața · nivel 1 → 2 · 13 dale de monede · aterizare pe 33 · +125 monede")
 
 
 func check_balance(before: Dictionary, after: Dictionary, award: Dictionary, bonus: int) -> void:
@@ -87,7 +93,7 @@ func check_balance(before: Dictionary, after: Dictionary, award: Dictionary, bon
 		if resource == "coins":
 			delta += bonus
 		check(after.wallet[resource] == before.wallet[resource] + delta,"Sold exact pentru " + resource)
-	check(key != "energy" and after.energy == before.energy - 1,"Energie: doar debitul aruncării, fără premiu de pe traseu")
+	check(after.energy == before.energy - 1 + (amount if key == "energy" else 0),"Energie: debitul aruncării plus numai premiul căsuței de energie")
 	check(after.laps == before.laps + int(bonus > 0),"Numărul de tururi")
 
 
@@ -95,74 +101,74 @@ func zones_and_rewards(map: Node) -> void:
 	var game: RefCounted = map.game
 	for slot in range(6):
 		var building: String = game.cfg.buildings.positions[slot].id
+		var tiles := ECONOMY.tiles_for(building,36)
+		if not OWNED.has(building):
+			# Mill: event energy only. Mine and Inn: no tile on the Etapa 4.4 board, level kept for 4.5.
+			check(tiles.is_empty(),"Fără dale pentru " + building)
+			continue
+		# Shorter loops (30..35, not used by Etapa 4.4) sample the authored layout: every zone survives.
 		for count in range(30,37):
 			var zone := ECONOMY.tiles_for(building,count)
-			if building == "right_top":
-				check(zone.is_empty(),"Moara fără dale la %d dale" % count)
-				continue
-			check(zone.size() >= 3 and not zone.has(0),"Zona pentru %d dale" % count)
-		var tiles := ECONOMY.tiles_for(building,36)
-		if TYPES[slot] == "event_energy":
-			check(tiles.is_empty(),"Moara nu deține nicio căsuță: energia nu vine de pe traseu")
-			continue
+			check(not zone.is_empty() and not zone.has(0),"Zona pentru %d dale" % count)
 		map._select_at(map.camera.unproject_position(map.plots.get_child(slot).position+Vector3.UP*0.3))
 		for i in range(36):
 			check(map.path.markers[i].visible == tiles.has(i),"Evidențiere exclusivă pentru " + building)
-		for level in range(4):
-			var tile := tiles[1]
-			game.state.levels[slot] = level
-			map._refresh()
-			if level == 3:
-				check(map.hud.level_line.text.begins_with("MAXIM") and not map.hud.confirm.visible and not map.hud.bonus_next_box.visible,"Nivel maxim")
-			var type: String = TYPES[slot]
-			var seen := {}
-			for attempt in range(36):
-				# Test with actual random pairs. Choose the origin so each roll lands on the target.
+		for kind: String in OWNED[building]:
+			var tile: int = ECONOMY.tiles_of(kind,36)[0]
+			var resource: String = EXPECTED[kind].keys()[0]
+			for level in range(4):
+				game.state.levels[slot] = level
+				map._refresh()
+				if level == 3:
+					check(map.hud.level_line.text.begins_with("MAXIM") and not map.hud.confirm.visible and not map.hud.bonus_next_box.visible,"Nivel maxim")
+				# Actual random pairs; the origin is chosen so the roll lands on the target.
 				var rng := RandomNumberGenerator.new()
-				rng.seed = attempt
+				rng.seed = level + 7*tile
 				var pair := Dice.draw(rng)
 				prepare(game,posmod(tile-pair.x-pair.y,36),pair.x+pair.y)
-				game.rng.seed = attempt
+				game.rng.seed = level + 7*tile
 				var before: Dictionary = game.state.duplicate(true)
 				var receipt: Dictionary = game.roll()
 				var reward: Dictionary = receipt.landing
-				var resource: String = reward.resource
-				seen[resource] = true
-				check(game.state.board_position_index == tile and EXPECTED[type].has(resource),"Tipul de aterizare")
-				check(reward.amount == EXPECTED[type][resource][level],"Valoare configurată nivel %d" % level)
-				check(map.hud.bonus_now.text.contains("+%d " % int(reward.amount)),"Previzualizare și recompensă")
+				check(game.state.board_position_index == tile and reward.resource == resource and reward.tile == kind,"Tipul de aterizare " + kind)
+				check(reward.amount == EXPECTED[kind][resource][level],"Valoare configurată %s nivel %d" % [kind,level])
+				check(map.hud.bonus_now.text.contains("+%d" % int(reward.amount)),"Previzualizare și recompensă")
 				check_balance(before,game.state,reward,100 if before.board_position_index > tile else 0)
 				game.busy = false
-				if seen.size() == EXPECTED[type].size():
-					break
-			check(seen.size() == EXPECTED[type].size(),"Toate alternativele la " + type)
 		map._deselect()
 
 
 func landing_labels(map: Node) -> void:
-	var rewards_seen := {}
-	for dest in [3,10,15,20,24,32]:
-		for seed_value in range(36):
-			var rng := RandomNumberGenerator.new()
-			rng.seed = seed_value
-			var faces := Dice.draw(rng)
-			prepare(map.game,posmod(dest-faces.x-faces.y,36),faces.x+faces.y)
-			map.game.rng.seed = seed_value
-			var before: Dictionary = map.game.state.duplicate(true)
-			map._roll()
-			map._finish()
-			var receipt: Dictionary = map.game.state.last_roll
-			var award: Dictionary = receipt.landing
-			var gain: int = int(map.game.state.wallet[award.resource] - before.wallet[award.resource])
-			if award.resource == "coins":
-				gain -= int(receipt.start_coins)
-			var label: Label = map.hud.get_child(-1)
-			var units: String = ECONOMY.unit(award.resource,gain)
-			check(label.text.get_slice("\n",0) == "+%d %s" % [gain,units],"Mesajul de aterizare corespunde soldului")
-			rewards_seen["%d/%s" % [dest,award.resource]] = true
-			if dest != 10 or (rewards_seen.has("10/coins") and rewards_seen.has("10/fragments")):
-				break
-	check(rewards_seen.size() == 7,"Șase pictograme și ambele premii ale magiei")
+	# Labels left by earlier steps (no frame has passed yet) would hide the new one's name.
+	for old in map.hud.get_children():
+		if old is Label and str(old.name).begins_with("Premiu"):
+			map.hud.remove_child(old)
+			old.queue_free()
+	var seen := {}
+	for dest in [2,4,5,11,13,25,32,33]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = dest
+		var faces := Dice.draw(rng)
+		prepare(map.game,posmod(dest-faces.x-faces.y,36),faces.x+faces.y)
+		map.game.rng.seed = dest
+		var before: Dictionary = map.game.state.duplicate(true)
+		map._roll()
+		map._finish()
+		var receipt: Dictionary = map.game.state.last_roll
+		var award: Dictionary = receipt.landing
+		var gain: int
+		if award.resource == "energy":
+			gain = int(map.game.state.energy) - int(before.energy) + 1
+		else:
+			gain = int(map.game.state.wallet[award.resource] - before.wallet[award.resource])
+		if award.resource == "coins":
+			gain -= int(receipt.start_coins)
+		var label: Label = map.hud.get_node("Premiu")
+		check(gain == int(award.amount) and label.text.get_slice("\n",0) == "+%d %s" % [gain,ECONOMY.unit(award.resource,gain)],"Mesajul de aterizare corespunde soldului: %d" % dest)
+		seen[award.tile] = true
+		label.name = "PremiuVechi"
+		label.queue_free()
+	check(seen.size() == 8,"Opt tipuri de premii afișate")
 
 
 func start_cases(map: Node) -> void:
@@ -177,7 +183,7 @@ func start_cases(map: Node) -> void:
 		if sum == 2:
 			check(receipt.landing.is_empty(),"Oprirea pe START acordă numai bonusul")
 		else:
-			check(receipt.landing == {"resource":"quest_tokens","amount":1},"34+5 plătește și dala 3")
+			check(receipt.landing.action == "attack" and int(receipt.landing.amount) == 0,"34+5 trece prin START și se oprește pe atac (fără plată)")
 		check_balance(before,game.state,receipt.landing,100)
 		map.hud.skip.pressed.emit()
 	var confirmed := Save.new(prefix)
@@ -192,9 +198,9 @@ func start_cases(map: Node) -> void:
 func interruptions(map: Node) -> void:
 	prepare(map.game,0,2,100)
 	map._roll()
-	check(map.game.state.energy == 99 and map.game.state.last_roll.landing.resource == "fragments","Căsuța 2 nu mai plătește energie")
+	check(map.game.state.energy == 99 and map.game.state.last_roll.landing.resource == "build_points","Căsuța 2 plătește construcție, energia scade doar cu costul")
 	map._finish()
-	prepare(map.game,5,5)
+	prepare(map.game,0,5)
 	map._roll()
 	var confirmed: Dictionary = map.game.state.duplicate(true)
 	map.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
@@ -206,7 +212,7 @@ func interruptions(map: Node) -> void:
 	confirmed = map.game.state.duplicate(true)
 	map.free()
 	map = start_map()
-	check(map.visual_tile == 10 and map.game.state == confirmed and not map.game.busy,"Închidere în mers, aceeași magie și același sold")
+	check(map.visual_tile == 10 and map.game.state == confirmed and not map.game.busy,"Închidere în mers, aceeași construcție și același sold")
 	var real_prefix: String = map.game.save_prefix
 	map.game.save_prefix += "/inexistent"
 	map._roll()
@@ -222,6 +228,8 @@ func migrate_stage_one() -> void:
 	var old := initial.state.duplicate(true)
 	old.version = 3
 	old.wallet.erase("quest_tokens")
+	old.wallet.erase("magic_points")
+	old.erase("shields")
 	old.wallet.tickets = 71
 	old.wallet.fragments = 19
 	old.board_position_index = 0
@@ -236,8 +244,10 @@ func migrate_stage_one() -> void:
 	check(FileAccess.get_sha256(backup) == hash_before,"Backup identic cu ultima salvare a etapei 1")
 	var expected := old.duplicate(true)
 	expected.seq += 1
-	expected.version = 7
+	expected.version = Save.VERSION
 	expected.wallet.quest_tokens = 0
+	expected.wallet.magic_points = 0
+	expected.shields = ECONOMY.shields_initial
 	check(migrated.state == expected and Save.new(old_prefix).state == expected,"Migrare integrală și idempotentă, fără bonus retroactiv")
 	for slot in range(2):
 		DirAccess.remove_absolute(initial._path(slot))
@@ -248,54 +258,54 @@ func global_categories(map: Node) -> void:
 	var game: RefCounted = map.game
 	check(map.path.centers.size() == 36 and ECONOMY.tile_types.size() == 36,"Exact 36 de căsuțe")
 	check(ECONOMY.kind(0,36) == "start" and ECONOMY.owner(0,36).is_empty(),"START separat")
-	var counts := {}
-	for tile in range(36):
-		var type := ECONOMY.kind(tile,36)
-		counts[type] = int(counts.get(type,0))+1
-		check(not (type == ECONOMY.kind((tile+1)%36,36) and type == ECONOMY.kind((tile+2)%36,36)),"Fără triple, inclusiv închiderea buclei")
-	check(counts == {"start":1,"coin":7,"crystal":7,"construction":7,"magic":7,"quest":7},"Distribuție echilibrată, fără energie")
-	check(not ECONOMY.tile_types.has("energy") and not ECONOMY.payouts.has("energy"),"Nicio căsuță și niciun tabel de energie")
-	for tile in range(36):
-		check(ECONOMY.kind(tile,36) != ECONOMY.kind((tile+1)%36,36),"Căsuțe vecine diferite, inclusiv 35→0")
 	for slot in range(6):
 		for level in range(4):
 			game.state.levels.fill(3)
 			game.state.levels[slot] = level
 			for tile in range(1,36):
 				var kind := ECONOMY.kind(tile,36)
-				var owner_slot: int = TYPES.find(kind)
-				check(game.building_at(tile) == owner_slot,"Categoria are o singură clădire")
+				if not EXPECTED.has(kind):
+					continue
+				var owner: String = ECONOMY.owner(tile,36)
+				var owner_slot: int = game.building_slot(owner)
+				check(game.building_at(tile) == owner_slot and owner_slot >= 0,"Categoria are o singură clădire")
 				prepare(game,posmod(tile-2,36),2)
 				var before: Dictionary = game.state.duplicate(true)
 				var receipt: Dictionary = game.roll()
 				var reward: Dictionary = receipt.landing
 				var expected_level := level if owner_slot == slot else 3
-				check(EXPECTED[kind].has(reward.resource),"Premiu exclusiv categoriei")
-				check(reward.amount == EXPECTED[kind][reward.resource][expected_level],"Nivel global pe orice dală, celelalte categorii independente")
+				var resource: String = EXPECTED[kind].keys()[0]
+				check(reward.resource == resource,"Premiu exclusiv categoriei")
+				check(reward.amount == EXPECTED[kind][resource][expected_level],"Nivel global pe orice dală, celelalte categorii independente")
 				check_balance(before,game.state,reward,100 if tile == 1 else 0)
 				game.busy = false
 	map._deselect()
 	check(map.path.selected_tiles.is_empty(),"Deselectarea șterge evidențierea globală")
-	print("Global · monede 1/7/13/19/26/32 · toate oferă 125 la nivelul 2")
+	print("Global · monede mici/medii/mari, construcție și magie urmează nivelul clădirii lor pe orice dală")
 
 
 func load_previous_layout() -> void:
 	var old_prefix := prefix+"_previous"
 	var game := Save.new(old_prefix)
 	var old: Dictionary = game.state.duplicate(true)
+	old.version = 7
+	old.erase("shields")
 	old.wallet = {"coins":12417,"fragments":83,"build_points":61,"tickets":19,"quest_tokens":27}
 	old.energy = 67
 	old.levels = [1,3,2,2,2,1]
 	old.laps = 24
 	old.board_position_index = 4
-	# Tile 4 used to pay a quest token; the receipt must survive its new crystal type.
+	# Tile 4 used to pay a quest token; the receipt must survive the Etapa 4.4 board.
 	old.last_roll = {"a":2,"b":2,"from":0,"start_coins":0,"landing":{"resource":"quest_tokens","amount":2}}
 	game._commit(old)
-	var saved: Dictionary = game.state.duplicate(true)
 	var hashes := [FileAccess.get_sha256(game._path(0)),FileAccess.get_sha256(game._path(1))]
 	var loaded := Save.new(old_prefix)
-	check(loaded.state == saved,"Toate câmpurile versiunii 4 se păstrează integral")
-	check(loaded.state.last_roll.landing.resource == "quest_tokens" and ECONOMY.kind(4,36) == "crystal","Chitanța veche rămâne confirmată după redistribuire")
+	var expected := old.duplicate(true)
+	expected.version = Save.VERSION
+	expected.wallet.magic_points = 0
+	expected.shields = ECONOMY.shields_initial
+	check(loaded.error.is_empty() and loaded.state == expected,"Toate câmpurile versiunii 7 se păstrează, plus câmpurile 4.4 neutre")
+	check(loaded.state.last_roll.landing.resource == "quest_tokens" and ECONOMY.kind(4,36) == "coin_medium","Chitanța veche rămâne confirmată după redistribuire")
 	check(hashes == [FileAccess.get_sha256(game._path(0)),FileAccess.get_sha256(game._path(1))],"Încărcarea nu rescrie salvările vechi")
 	for slot in range(2):
 		DirAccess.remove_absolute(game._path(slot))

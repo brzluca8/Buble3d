@@ -92,7 +92,8 @@ func _run() -> void:
 	check(map.get_node("Ambient").flags.size() == 3,"Cele trei steaguri au pivoți")
 	# Force a known destination through the normal dice service using a test seed.
 	var fixture: Dictionary = map.game.state.duplicate(true)
-	fixture.board_position_index = 25
+	# Etapa 4.4 board: 26 + 7 lands on tile 33, a small coin tile (100 at Market level 0).
+	fixture.board_position_index = 26
 	map.game._commit(fixture)
 	var rng := RandomNumberGenerator.new()
 	for candidate in range(1024):
@@ -115,7 +116,7 @@ func _run() -> void:
 	check(Save.new(prefix).state == roll,"Efectele de aterizare nu modifică salvarea")
 	map._select_at(map.camera.unproject_position(map.plots.get_child(4).position+Vector3.UP*0.3))
 	map._upgrade(4,0)
-	check(map.path.lit_tiles == PackedInt32Array([1,7,11,13,19,26,32]),"Construcție pe toate dalele cu monede")
+	check(map.path.lit_tiles == PackedInt32Array([1,4,6,9,11,14,17,19,22,24,27,30,33]),"Construcție pe toate dalele cu monede")
 	var purchase: Dictionary = map.game.state.duplicate(true)
 	map._upgrade(4,0)
 	# Polish bursts live under Polish/Efecte; only construction puffs are counted here.

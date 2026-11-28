@@ -9,7 +9,9 @@ const Energy := preload("res://scripts/economy/energy_service.gd")
 const Events := preload("res://scripts/economy/event_service.gd")
 const Cards := preload("res://scripts/economy/card_service.gd")
 const WALLET := ["coins","build_points","fragments","tickets"]
-const VERSION := 7
+const VERSION := 8
+## Why the last roll request was refused (not enough energy, invalid multiplier). Empty after a roll.
+var last_refusal := ""
 
 
 ## The only place that reads the device clock. The developer profile adds its simulated offset;
@@ -58,6 +60,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		_add_event_fields(next)
 		Cards.empty_fields(next)
 		next.wallet.quest_tokens = 0
+		_add_board_fields(next)
 		if not _commit(next):
 			state.clear()
 			return
@@ -76,28 +79,35 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		_add_crystal_fields(migrated)
 		_add_event_fields(migrated)
 		Cards.empty_fields(migrated)
+		_add_board_fields(migrated)
 		if not _commit(migrated):
 			state.clear()
 			return
 	if state.version < VERSION:
 		# Versions 4 and 5 only lack fields that default to neutral values (Super Crystal,
 		# events, clock mark). The file is rewritten by the next real transaction, never by loading.
+		# Version 7 only lacks the Etapa 4.4 shields and magic points (neutral defaults).
 		state.version = VERSION
 		_add_crystal_fields(state)
 		_add_event_fields(state)
 		Cards.empty_fields(state)
+		_add_board_fields(state)
 	state.wallet.quest_tokens = int(state.wallet.quest_tokens)
 	# JSON numbers are doubles. Restore integer resource and movement counters.
 	for field: String in ["version","energy","seq","tick","laps","board_position_index","tile_count","crystal_charge","super_crystal_remaining_landings"]:
 		state[field] = int(state[field])
 	for key: String in WALLET:
 		state.wallet[key] = int(state.wallet[key])
+	state.wallet.magic_points = int(state.wallet.magic_points)
+	state.shields = int(state.shields)
 	var last: Dictionary = state.last_roll
-	for field: String in ["a","b","from","start_coins"]:
+	for field: String in ["a","b","from","start_coins","multiplier","energy_cost"]:
 		if last.has(field):
 			last[field] = int(last[field])
 	if last.has("landing") and not last.landing.is_empty():
-		last.landing.amount = int(last.landing.amount)
+		for field: String in ["amount","base","multiplier","requested","shields"]:
+			if last.landing.has(field):
+				last.landing[field] = int(last.landing[field])
 	for i in range(6):
 		state.levels[i] = int(state.levels[i])
 	state.crystal_activations = int(state.crystal_activations)
@@ -163,15 +173,32 @@ func _valid_board(s: Variant) -> bool:
 			if int(s.board_position_index) == 0:
 				if not r.landing.is_empty():
 					return false
+			elif r.landing.has("action"):
+				# Etapa 4.4: attack and heist tiles record the action only; they pay nothing yet.
+				if not ECONOMY.ACTIONS.has(r.landing.action) or int(r.landing.get("amount",-1)) != 0:
+					return false
 			elif not ECONOMY.UNITS.has(r.landing.get("resource")) or not _integer(r.landing.get("amount")):
 				return false
+		if r.has("multiplier") and (not _integer(r.multiplier) or not RULES.valid_multiplier(int(r.multiplier))):
+			return false
 	if s.version >= 5 and not Crystal.valid_fields(s,_integer):
 		return false
 	if s.version >= 6 and not Events.valid_fields(s,_integer):
 		return false
-	if s.version == VERSION and not Cards.valid_fields(s,_integer):
+	if s.version >= 7 and not Cards.valid_fields(s,_integer):
+		return false
+	if s.version >= 8 and (not _integer(s.get("shields"),ECONOMY.shield_capacity) or not _integer(s.wallet.get("magic_points"))):
 		return false
 	return _integer(s.crystal_charge,Crystal.max_target()) and _integer(s.super_crystal_remaining_landings,3)
+
+
+## Etapa 4.4 fields: village shields (0..capacity) and MAGIC points for the Super Crystal.
+## Nothing existing is reset; old fragments and quest tokens stay in the wallet.
+func _add_board_fields(s: Dictionary) -> void:
+	if not s.has("shields"):
+		s.shields = ECONOMY.shields_initial
+	if not s.wallet.has("magic_points"):
+		s.wallet.magic_points = 0
 
 
 func _add_event_fields(s: Dictionary) -> void:
@@ -189,19 +216,30 @@ func _add_crystal_fields(s: Dictionary) -> void:
 		s.last_spin = {}
 
 
-func roll(now := -1) -> Dictionary:
+## One roll is one atomic transaction: energy check for the chosen multiplier, two independent dice,
+## destination, energy debit, START bonus (never multiplied), the landing reward (multiplied when the
+## tile allows it), event points, Super Crystal charge, then one save with the receipt. If the save
+## fails nothing is granted and the roll does not happen. The multiplier never changes the dice.
+func roll(now := -1, multiplier := 1) -> Dictionary:
+	last_refusal = ""
 	if busy or state.is_empty():
+		return {}
+	if not RULES.valid_multiplier(multiplier):
+		last_refusal = "Multiplicator invalid: x%d." % multiplier
 		return {}
 	now = clock(now)
 	var next := state.duplicate(true)
+	_add_board_fields(next)
 	_regen(next,now)
 	Events.archive_closed(next,now)
-	if not Energy.can_spend(next):
+	var cost := RULES.roll_cost(multiplier)
+	if not Energy.can_spend(next,cost):
+		last_refusal = "Energie insuficientă: x%d necesită %d energie, ai %d." % [multiplier,cost,int(next.energy)]
 		return {}
 	var faces := _draw_faces()
 	var origin := int(next.board_position_index)
 	var steps := Dice.walk(origin,faces,RULES.tile_count)
-	Energy.spend(next,now)
+	Energy.spend(next,now,cost)
 	next.board_position_index = steps[-1]
 	var bonus := 0
 	if steps.has(0):
@@ -210,10 +248,10 @@ func roll(now := -1) -> Dictionary:
 		next.wallet.coins = int(next.wallet.coins) + bonus
 	var slot := building_at(steps[-1])
 	var level := int(next.levels[slot]) if slot >= 0 else 0
-	var landing := ECONOMY.award(steps[-1], RULES.tile_count, level, rng)
-	if not landing.is_empty():
-		next.wallet[landing.resource] = int(next.wallet[landing.resource]) + int(landing.amount)
-	next.last_roll = {"a":faces.x,"b":faces.y,"from":origin,"start_coins":bonus,"landing":landing}
+	var landing := ECONOMY.award(steps[-1], RULES.tile_count, level, multiplier)
+	_apply_landing(next,landing)
+	next.last_roll = {"a":faces.x,"b":faces.y,"from":origin,"start_coins":bonus,"landing":landing,
+		"multiplier":multiplier,"energy_cost":cost}
 	# Event points are an extra, granted only for the tile where the roll stopped.
 	var points := Events.award_landing(next,ECONOMY.kind(steps[-1],RULES.tile_count),now)
 	if points > 0:
@@ -223,6 +261,24 @@ func roll(now := -1) -> Dictionary:
 		return {}
 	busy = true
 	return next.last_roll
+
+
+## Credits a landing receipt to `next` and rewrites its amount with what was actually credited.
+func _apply_landing(next: Dictionary, landing: Dictionary) -> void:
+	if landing.is_empty() or landing.has("action"):
+		return
+	match str(landing.resource):
+		"energy":
+			# After the roll's debit; prize energy may exceed the normal maximum up to the hard cap.
+			landing.requested = int(landing.amount)
+			landing.amount = Energy.grant(next,int(landing.amount))
+		"shields":
+			var before := int(next.shields)
+			next.shields = maxi(before,ECONOMY.shield_capacity)
+			landing.amount = int(next.shields) - before
+			landing.shields = int(next.shields)
+		_:
+			next.wallet[landing.resource] = int(next.wallet.get(landing.resource,0)) + int(landing.amount)
 
 
 func building_at(index: int) -> int:

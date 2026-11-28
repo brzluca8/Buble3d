@@ -144,6 +144,7 @@ func _connect_mode() -> void:
 	add_child(build_screen)
 	build_screen.setup(hud)
 	hud.build_points_requested.connect(open_build_points)
+	hud.multiplier_changed.connect(_refresh)
 	game.start_scheduled_events()
 	game.close_expired_events()
 	_sync_crystal()
@@ -168,9 +169,13 @@ func _last_message() -> String:
 func _roll() -> void:
 	if selected_plot >= 0 or hud.overlay.visible or wheel_open() or event_screen.is_open() or _screens_open():
 		return
-	var roll: Dictionary = game.roll()
+	var roll: Dictionary = game.roll(-1,hud.multiplier)
 	if roll.is_empty():
+		# Refused before anything was spent (energy for this multiplier, busy, save error): say why,
+		# never animate dice for a roll that did not happen.
 		_refresh()
+		if not game.last_refusal.is_empty():
+			message.text = game.last_refusal
 		return
 	if idle_turn:
 		idle_turn.kill()
@@ -280,12 +285,13 @@ func _finish() -> void:
 		_show_lap()
 	var landing: Dictionary = game.state.last_roll.landing
 	var key := str(landing.get("resource","coins"))
-	rare_joy = game.ECONOMY.kind(visual_tile,RULES.tile_count) == "magic" or (key == "coins" and int(landing.get("amount",0)) >= 125)
+	var tile_kind: String = game.ECONOMY.kind(visual_tile,RULES.tile_count)
+	rare_joy = tile_kind in ["magic","coin_large"] or int(landing.get("multiplier",1)) >= 5
 	path.flash(visual_tile,hud.prize_color(key))
 	_show_aura(false)
 	var category: String = game.ECONOMY.kind(visual_tile,RULES.tile_count)
 	polish.landing(path.centers[visual_tile],Color(path.CATEGORY_TINT.get(category,"ffd866")).lightened(0.25),rare_joy)
-	if not landing.is_empty():
+	if not landing.is_empty() and not landing.has("action"):
 		polish.emote(pawn.position + Vector3.UP*1.95,str(landing.resource))
 	# Rare and short: sometimes Pufi pops in to sneeze magic over a magic tile.
 	if awaken_pending:
@@ -297,7 +303,11 @@ func _finish() -> void:
 	if event_points > 0:
 		hud.show_event_points(event_points,str(Events.definition(str(game.state.event.id)).name))
 	_celebrate()
-	if not landing.is_empty():
+	if landing.has("action"):
+		_action_tile(landing)
+	elif landing.get("resource","") == "shields":
+		_shield_tile(landing)
+	elif not landing.is_empty():
 		sounds.reward(landing.resource)
 		if game.ECONOMY.kind(visual_tile,RULES.tile_count) == "magic":
 			sounds.magic()
@@ -308,8 +318,34 @@ func _finish() -> void:
 		if rare_joy:
 			_camera_lift(0.085)
 		var balance := int(game.state.wallet.get(landing.resource,game.state.energy))
+		if key == "energy" and int(landing.get("requested",landing.amount)) > int(landing.amount):
+			text += "\nPlafon tehnic de energie atins"
 		hud.fly_prize(landing.resource,pawn.global_position + Vector3.UP*0.8,camera,balance,rare_joy,int(landing.amount))
 		hud.show_landing(text,camera,pawn.global_position + Vector3.UP * 2.13,key)
+
+
+## Attack (Pufi) and heist (Pongo) tiles: the action is recorded in the receipt, nothing is paid and
+## nobody is targeted. The mini-games arrive in Etapa 4.7.
+func _action_tile(landing: Dictionary) -> void:
+	var attack: bool = landing.action == "attack"
+	sounds.play_event("crystal_pulse" if attack else "click")
+	if attack:
+		pufi_cameo()
+	var text := "Atac · Pufi se pregătește\nMinijocul de atac vine în Etapa 4.7" if attack else "Jaf · Pongo își face planul\nMinijocul de jaf vine în Etapa 4.7"
+	hud.show_landing(text,camera,pawn.global_position + Vector3.UP*2.13,"")
+	hud.react("pufi" if attack else "pongo","Atacul vine curând!" if attack else "Jaful vine curând!")
+
+
+## Shield tile: every village shield is refilled. The multiplier never changes it.
+func _shield_tile(landing: Dictionary) -> void:
+	sounds.reward("shields")
+	polish.ring_burst(pawn.position,Color("#9fc8ff"),1.5,0.6)
+	var capacity: int = game.ECONOMY.shield_capacity
+	var text := "Scuturi reîncărcate · %d/%d" % [int(landing.get("shields",capacity)),capacity]
+	if int(landing.amount) == 0:
+		text = "Scuturile erau pline · %d/%d" % [capacity,capacity]
+	hud.fly_prize("shields",pawn.global_position + Vector3.UP*0.8,camera,int(game.state.shields),false,maxi(1,int(landing.amount)))
+	hud.show_landing(text,camera,pawn.global_position + Vector3.UP*2.13,"shields")
 
 
 func _show_lap() -> void:
@@ -404,7 +440,13 @@ func _select_at(screen_point: Vector2) -> void:
 		var indices := PackedStringArray()
 		for tile in path.selected_tiles:
 			indices.append(str(tile))
-		message.text = "Bonus global · căsuțele %s" % ", ".join(indices) if not indices.is_empty() else "Moara Trăsnită · energie mai multă din evenimente"
+		var place: Dictionary = game.cfg.buildings.positions[selected_plot]
+		if not indices.is_empty():
+			message.text = "Bonus global · căsuțele %s" % ", ".join(indices)
+		elif place.id == "right_top":
+			message.text = "Moara Trăsnită · energie mai multă din evenimente"
+		else:
+			message.text = "%s · fără căsuțe pe tabla actuală" % place.building
 
 
 ## Landing and joy are played by the animator; the kind depends on the confirmed receipt only.

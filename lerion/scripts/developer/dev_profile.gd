@@ -227,12 +227,12 @@ func force_pair(pair: Vector2i) -> bool:
 	forced_pair = pair
 	return true
 
-func roll(now := -1) -> Dictionary:
+func roll(now := -1, multiplier := 1) -> Dictionary:
 	if not allowed():
 		return {}
-	op = "roll"
+	op = "roll x%d" % multiplier
 	recording = true
-	var receipt := super(now)
+	var receipt := super(now,multiplier)
 	recording = false
 	op = ""
 	if not receipt.is_empty():
@@ -251,6 +251,20 @@ func set_resource(key: String, value: int, additive := false) -> bool:
 	else:
 		return false
 	return _commit(next)
+
+## Village shields, 0..capacity (Etapa 4.4).
+func set_shields(value: int) -> bool:
+	if not allowed() or busy or value < 0 or value > ECONOMY.shield_capacity:
+		return false
+	var next := state.duplicate(true)
+	next.shields = value
+	op = "shields=%d" % value
+	return _commit(next)
+
+## First tile of a kind on the current loop, for forced landings in the Developer Panel.
+func tile_of_kind(type: String) -> int:
+	var tiles := ECONOMY.tiles_of(type,RULES.tile_count)
+	return tiles[0] if not tiles.is_empty() else -1
 
 func teleport(tile: int) -> bool:
 	if not allowed() or busy or tile < 0 or tile >= RULES.tile_count:
@@ -331,7 +345,7 @@ func energy_overflow_test(value: int) -> Dictionary:
 	var before: int = trial.state.energy
 	var receipt: Dictionary = trial.roll()
 	return {"before":before,"after":trial.state.energy,"receipt":receipt,
-		"note":"Test izolat în memorie: de peste 100 se scade numai costul aruncării; căsuța nu mai acordă energie."}
+		"note":"Test izolat în memorie: de peste 100 se scade costul aruncării; căsuța de destinație (2) este de construcție."}
 
 # ---- Energy and clock -------------------------------------------------------------------------
 

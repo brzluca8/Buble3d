@@ -33,7 +33,9 @@ func run(source: Dictionary, count: int, tree: SceneTree, seed_value := 2801) ->
 				return {"error":model.error}
 			var key := "rewards" if model == current else "baseline_rewards"
 			var award: Dictionary = receipt.landing
-			if not award.is_empty():
+			if not award.is_empty() and award.has("action"):
+				report[key][award.action] = int(report[key].get(award.action,0))+1
+			elif not award.is_empty():
 				report[key][award.resource] = int(report[key].get(award.resource,0))+int(award.amount)
 			if model == current:
 				var kind: String = model.ECONOMY.kind(model.state.board_position_index,36)

@@ -2,20 +2,33 @@
 [ext_resource type="Script" path="res://scripts/board/board_economy.gd" id="economy"]
 [resource]
 script = ExtResource("economy")
-tile_types = PackedStringArray("start", "coin", "crystal", "quest", "crystal", "construction", "magic", "coin", "crystal", "construction", "magic", "coin", "quest", "coin", "crystal", "quest", "construction", "quest", "magic", "coin", "crystal", "construction", "quest", "magic", "construction", "quest", "coin", "construction", "magic", "crystal", "quest", "magic", "coin", "crystal", "construction", "magic")
-building_categories = {
-  "left_top": "crystal",
-  "right_top": "event_energy",
-  "left_mid": "construction",
-  "right_mid": "magic",
-  "right_bottom": "quest",
-  "left_bottom": "coin"
+tile_types = PackedStringArray("start", "coin_small", "construction", "attack", "coin_medium", "magic", "coin_small", "shield", "heist", "coin_small", "construction", "coin_large", "attack", "energy_1", "coin_small", "magic", "construction", "coin_medium", "heist", "coin_small", "shield", "attack", "coin_large", "construction", "coin_small", "energy_2", "heist", "coin_medium", "magic", "construction", "coin_medium", "attack", "energy_3", "coin_small", "construction", "attack")
+tile_rules = {
+"coin_small": {"resource": "coins", "base": 100, "building": "left_bottom", "scale": "percent", "multiplied": true},
+"coin_medium": {"resource": "coins", "base": 200, "building": "left_bottom", "scale": "percent", "multiplied": true},
+"coin_large": {"resource": "coins", "base": 400, "building": "left_bottom", "scale": "percent", "multiplied": true},
+"construction": {"resource": "build_points", "building": "left_mid", "scale": "table", "multiplied": true},
+"magic": {"resource": "magic_points", "building": "right_mid", "scale": "table", "multiplied": true},
+"energy_1": {"resource": "energy", "base": 1, "building": "", "scale": "fixed", "multiplied": true},
+"energy_2": {"resource": "energy", "base": 2, "building": "", "scale": "fixed", "multiplied": true},
+"energy_3": {"resource": "energy", "base": 3, "building": "", "scale": "fixed", "multiplied": true},
+"shield": {"action": "shield_refill", "building": "", "scale": "refill", "multiplied": false},
+"attack": {"action": "attack", "building": "", "scale": "none", "multiplied": true},
+"heist": {"action": "heist", "building": "", "scale": "none", "multiplied": true}
 }
-payouts = {
-"coin":{"coins":[100,110,125,150]},
-"crystal":{"fragments":[5,6,7,8]},
-"construction":{"build_points":[2,3,4,5]},
-"magic":{"coins":[75,83,94,113],"fragments":[2,3,4,5]},
-"quest":{"quest_tokens":[1,2,3,4]}
+level_tables = {
+"left_bottom": [100, 110, 125, 150],
+"left_mid": [2, 3, 4, 5],
+"right_mid": [10, 12, 14, 16]
+}
+building_categories = {
+"left_top": "crystal",
+"right_top": "event_energy",
+"left_mid": "construction",
+"right_mid": "magic",
+"right_bottom": "quest",
+"left_bottom": "coin"
 }
 start_coins = 100
+shield_capacity = 3
+shields_initial = 0

@@ -52,7 +52,10 @@ var future_prize: OptionButton
 ## Persistent confirmation of the last real change (Etapa 4.3). Live read-outs never overwrite it.
 var notice: Label
 var balance_labels := {}
-const RESOURCE_NAMES := {"coins":"Monede","fragments":"Fragmente","build_points":"Puncte de construcție","quest_tokens":"Jetoane de aventură"}
+const RESOURCE_NAMES := {"coins":"Monede","fragments":"Fragmente","build_points":"Puncte de construcție","quest_tokens":"Jetoane de aventură","magic_points":"Puncte MAGIE"}
+const ECONOMY := preload("res://assets/board/economy.tres")
+var shield_input: SpinBox
+var multiplier_menu: OptionButton
 
 func _ready() -> void:
 	if not OS.is_debug_build() or not ProjectSettings.get_setting("lerion/developer_panel",true):
@@ -287,7 +290,7 @@ func sync_map() -> void:
 func _resources(col: Node) -> void:
 	label(col,"MODIFICARE REALĂ · se salvează numai în profilul DEBUG. Efectele demonstrative sunt în «Efecte vizuale».")
 	label(col,"Energia se editează în pagina «Energie».")
-	for key: String in ["coins","fragments","build_points","quest_tokens"]:
+	for key: String in ["coins","build_points","magic_points","fragments","quest_tokens"]:
 		label(col,RESOURCE_NAMES[key])
 		balance_labels[key] = label(col,"")
 		balance_labels[key].add_theme_color_override("font_color",Color("#b7f5e8"))
@@ -297,8 +300,38 @@ func _resources(col: Node) -> void:
 		button(controls,"Setează",change_resource.bind(key,value,"set"))
 		button(controls,"Adaugă",change_resource.bind(key,value,"add"))
 		button(controls,"Zero",change_resource.bind(key,value,"zero"))
+	label(col,"Scuturi (0–%d)" % ECONOMY.shield_capacity)
+	balance_labels["shields"] = label(col,"")
+	balance_labels["shields"].add_theme_color_override("font_color",Color("#b7f5e8"))
+	var shield_row := row(col)
+	shield_input = number(shield_row,ECONOMY.shield_capacity,int(map.game.state.get("shields",0)))
+	button(shield_row,"Setează",func() -> void:
+		shield_input.apply()
+		var before := int(map.game.state.get("shields",0))
+		result(map.game.set_shields(int(shield_input.value)),"Scuturi: %d → %d · salvat în profilul DEBUG." % [before,int(shield_input.value)]))
 
 func _travel(col: Node) -> void:
+	label(col,"Multiplicator pentru aruncările următoare (același ca în HUD). Nu schimbă zarurile, doar costul și premiul.")
+	multiplier_menu = OptionButton.new()
+	for value: int in RULES.multipliers:
+		multiplier_menu.add_item("x%d · %d energie" % [value,RULES.roll_cost(value)],value)
+	multiplier_menu.select(RULES.multipliers.find(map.hud.multiplier))
+	multiplier_menu.custom_minimum_size.y = 58
+	multiplier_menu.add_theme_font_size_override("font_size",22)
+	multiplier_menu.item_selected.connect(func(index: int) -> void:
+		map.hud.select_multiplier(RULES.multipliers[index])
+		confirm(true,"Multiplicator x%d pentru aruncarea următoare." % map.hud.multiplier))
+	col.add_child(multiplier_menu)
+	label(col,"TRANZACȚIE REALĂ · aterizare forțată pe fiecare tip de căsuță (premiu după regulile Etapei 4.4)")
+	var kinds := ["coin_small","coin_medium","coin_large","construction","magic","energy_1","energy_2","energy_3","shield","attack","heist"]
+	var kind_row: HBoxContainer
+	for i in range(kinds.size()):
+		if i % 3 == 0:
+			kind_row = row(col)
+		var kind: String = kinds[i]
+		button(kind_row,ECONOMY.TITLES[kind],func() -> void: land_on_kind(kind))
+	label(col,"Test energie insuficientă: setează energia la 7 și încearcă x10 (trebuie refuzat, fără consum).")
+	button(col,"Testează x10 cu 7 energie",test_insufficient_energy)
 	label(col,"Următoarea aruncare · două zaruri 1–6")
 	var pair := row(col)
 	spin_a = number(pair,6,1)
@@ -339,6 +372,35 @@ func _travel(col: Node) -> void:
 		if map.game.teleport(34) and map.game.force_pair(Vector2i(1,1)):
 			sync_map()
 			play_roll())
+
+## Real roll that stops on the first tile of `kind`, with the multiplier selected in the HUD.
+func land_on_kind(kind: String) -> void:
+	var tile: int = map.game.tile_of_kind(kind)
+	if tile < 0 or not map.game.force_landing(tile):
+		confirm(false,"Aterizare imposibilă acum. Așteaptă oprirea.")
+		return
+	var cost := RULES.roll_cost(map.hud.multiplier)
+	if int(map.game.state.energy) < cost and not map.game.set_energy(cost):
+		confirm(false,"Energia nu a putut fi pregătită.")
+		return
+	confirm(true,"Aterizare pe %s (căsuța %d) cu x%d." % [ECONOMY.TITLES[kind],tile,map.hud.multiplier])
+	sync_map()
+	play_roll()
+
+
+## x10 with 7 energy must be refused before anything is spent or animated.
+func test_insufficient_energy() -> void:
+	if map.game.busy or not map.game.set_energy(7):
+		confirm(false,"Așteaptă oprirea.")
+		return
+	map.hud.select_multiplier(10)
+	sync_map()
+	var before: Dictionary = map.game.state.duplicate(true)
+	var receipt: Dictionary = map.game.roll(-1,10)
+	var unchanged: bool = map.game.state == before and receipt.is_empty() and not map.game.busy
+	confirm(unchanged,"Refuzat corect: %s Starea nu s-a schimbat." % map.game.last_refusal if unchanged else "EROARE: aruncarea nu a fost refuzată corect.")
+	sync_map()
+
 
 func _travel_sims(col: Node) -> void:
 	label(col,"Simulare pe o copie izolată a stării (profilul nu se modifică). Statistici: premii, consum de energie, puncte de eveniment.")
@@ -984,7 +1046,7 @@ func refresh_data() -> void:
 		diagnostic.text = JSON.stringify(map.game.state,"  ")
 	if active:
 		for key: String in balance_labels:
-			balance_labels[key].text = "Sold actual: %d" % int(map.game.state.wallet[key])
+			balance_labels[key].text = "Sold actual: %d" % (int(map.game.state.get("shields",0)) if key == "shields" else int(map.game.state.wallet.get(key,0)))
 		status.text = "DEBUG · căsuța %d · energie %d · niveluri %s" % [map.game.state.board_position_index,map.game.state.energy,str(map.game.state.levels)]
 
 ## Energy and event read-outs, refreshed twice a second while the panel is open.

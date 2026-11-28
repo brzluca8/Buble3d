@@ -6,6 +6,9 @@ var reduced := false
 var quality := 1
 ## Camera movement: 0 full cinematic, 1 gentle, 2 fixed.
 var camera_motion := 0
+## Etapa 4.4: last roll multiplier chosen by the player (x1 by default). A UI choice only:
+## the multiplier actually used is stored in each roll receipt.
+var multiplier := 1
 var path := "user://lerion_presentation.cfg"
 
 func read() -> void:
@@ -18,6 +21,8 @@ func read() -> void:
 		quality = clampi(tier,0,2) if tier is int else 1
 		var motion: Variant = config.get_value("screen","camera_motion",0)
 		camera_motion = clampi(motion,0,2) if motion is int else 0
+		var chosen: Variant = config.get_value("play","multiplier",1)
+		multiplier = chosen if chosen is int and preload("res://assets/board/rules.tres").valid_multiplier(chosen) else 1
 
 func write() -> Error:
 	var config := ConfigFile.new()
@@ -26,4 +31,5 @@ func write() -> Error:
 	config.set_value("screen","reduced",reduced)
 	config.set_value("screen","quality",quality)
 	config.set_value("screen","camera_motion",camera_motion)
+	config.set_value("play","multiplier",multiplier)
 	return config.save(path)

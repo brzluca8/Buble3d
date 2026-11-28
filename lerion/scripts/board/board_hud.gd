@@ -46,10 +46,41 @@ var throwing := false
 var lap_revealed := false
 @onready var flights := Control.new()
 const Spark := preload("res://scripts/board/reward_burst.gd")
-const PRIZE_ICONS := {"coins":"coin","energy":"energy","fragments":"crystal","build_points":"hammer","quest_tokens":"challenge"}
+const PRIZE_ICONS := {"coins":"coin","energy":"energy","fragments":"crystal","build_points":"hammer","quest_tokens":"challenge",
+	"magic_points":"chaos","shields":"shield"}
+const SHIELD_ICON := preload("res://assets/board/tiles/shield.svg")
+signal multiplier_changed
+## Etapa 4.4: the multiplier selected for the next roll, its buttons and the shield counter.
+var multiplier := 1
+var multiplier_buttons := {}
+var shield_stat: Button
+
+
+func prize_icon(key: String) -> Texture2D:
+	var name: String = PRIZE_ICONS.get(key,"coin")
+	return SHIELD_ICON if name == "shield" else ICONS[name]
 
 
 func _make_controls() -> void:
+	# Multiplier for the next roll: five large toggles, the active one in gold.
+	var choices := HBoxContainer.new()
+	choices.name = "Multiplicator"
+	choices.add_theme_constant_override("separation",6)
+	home.add_child(choices)
+	var group := ButtonGroup.new()
+	multiplier = prefs.multiplier if RULES.valid_multiplier(prefs.multiplier) else 1
+	for value: int in RULES.multipliers:
+		var choice := _button("x%d" % value,select_multiplier.bind(value))
+		choice.toggle_mode = true
+		choice.button_group = group
+		choice.custom_minimum_size = Vector2(0,56)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice.add_theme_font_size_override("font_size",23)
+		choice.accessibility_name = "Multiplicator x%d · %d energie" % [value,RULES.roll_cost(value)]
+		choice.set_meta("no_press_fx",true)
+		choices.add_child(choice)
+		multiplier_buttons[value] = choice
+		_style_multiplier(choice)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	home.add_child(row)
@@ -208,21 +239,57 @@ func _make_debug(col: VBoxContainer) -> void:
 			overlay.hide()))
 
 
+## Chooses the multiplier of the next roll. Never changes a roll already confirmed.
+func select_multiplier(value: int) -> void:
+	if not RULES.valid_multiplier(value) or playing:
+		_mark_multiplier()
+		return
+	multiplier = value
+	prefs.multiplier = value
+	prefs.write()
+	_mark_multiplier()
+	multiplier_changed.emit()
+
+
+func _mark_multiplier() -> void:
+	for value: int in multiplier_buttons:
+		var choice: Button = multiplier_buttons[value]
+		choice.set_pressed_no_signal(value == multiplier)
+		choice.disabled = playing
+
+
+func _style_multiplier(choice: Button) -> void:
+	var lit := _style(Color("#ffd283"),Color("#fff1b0"),19)
+	lit.border_width_bottom = 5
+	for mode in ["pressed","hover_pressed"]:
+		choice.add_theme_stylebox_override(mode,lit)
+	for mode in ["font_pressed_color","font_hover_pressed_color"]:
+		choice.add_theme_color_override(mode,Color("#3b2d34"))
+
+
 func _refresh_controls(game: RefCounted, s: Dictionary) -> void:
 	playing = game.busy
-	super_help.text = "O aruncare consumă %d energie." % RULES.energy_cost
-	roll_button.disabled = playing or int(s.energy) < RULES.energy_cost
+	var cost := RULES.roll_cost(multiplier)
+	var balance := int(s.energy)
+	super_help.text = "O aruncare costă %d energie × multiplicator (x1–x10). Multiplicatorul nu schimbă zarurile." % RULES.energy_cost
+	roll_button.disabled = playing or balance < cost
 	_update_roll_fx(not roll_button.disabled)
-	roll_button.text = "ARUNCĂ"
+	roll_button.text = "ARUNCĂ — %d ENERGIE" % cost
 	if playing:
 		roll_button.text = "Aruncare…" if throwing else "În mers…"
+	elif roll_button.disabled and balance >= RULES.energy_cost:
+		# Enough for a smaller multiplier: say what is missing, never lower it silently.
+		roll_button.text = "x%d cere %d energie · ai %d" % [multiplier,cost,balance]
 	elif roll_button.disabled:
 		var seconds := maxi(0,Energy.seconds_to_next(s,game.clock()))
 		roll_button.text = "Energie în %d:%02d" % [seconds/60,seconds%60]
+	roll_button.accessibility_name = roll_button.text
+	_mark_multiplier()
 	skip.visible = playing
 	var result: Dictionary = s.last_roll
 	var values := {"coins": int(s.wallet.coins), "fragments": int(s.wallet.fragments),
-		"build_points": int(s.wallet.build_points), "energy": int(s.energy)}
+		"build_points": int(s.wallet.build_points), "energy": int(s.energy),
+		"shields": int(s.get("shields",0)), "magic_points": int(s.wallet.get("magic_points",0))}
 	if not result.is_empty():
 		total.text = "%d + %d\n%d pași" % [result.a,result.b,int(result.a)+int(result.b)]
 		if throwing:
@@ -240,8 +307,8 @@ func _refresh_controls(game: RefCounted, s: Dictionary) -> void:
 
 	_refresh_crystal(s)
 	refresh_event(game,s)
-	var available := int(energy.text.get_slice("/",0))/maxi(1,RULES.energy_cost)
-	rolls_left.text = "1 aruncare" if available == 1 else "%d aruncări" % available
+	var available := int(shown.energy)/maxi(1,cost)
+	rolls_left.text = "MULTIPLICATOR x%d\n%s" % [multiplier,"1 aruncare" if available == 1 else "%d aruncări" % available]
 
 
 func map_window() -> Rect2:
@@ -285,14 +352,22 @@ static func short_number(value: int) -> String:
 	return str(value)
 
 
-const STAT_NAMES := {"coins":"Monede","fragments":"Cristale","build_points":"Puncte de construcție","energy":"Energie"}
+const STAT_NAMES := {"coins":"Monede","fragments":"Cristale","build_points":"Puncte de construcție","energy":"Energie",
+	"shields":"Scuturi","magic_points":"Puncte de magie"}
 
 func _show_value(key: String, value: int) -> void:
 	shown[key] = value
+	if key == "magic_points":
+		return
 	var button := stat_button(key)
 	if button == null:
 		return
-	button.text = "%d/%d" % [value,RULES.energy_max] if key == "energy" else short_number(value)
+	if key == "energy":
+		button.text = "%d/%d" % [value,RULES.energy_max]
+	elif key == "shields":
+		button.text = "%d/%d" % [value,ECONOMY_TEXT.shield_capacity]
+	else:
+		button.text = short_number(value)
 	button.accessibility_name = "%s: %d" % [STAT_NAMES[key],value]
 	button.tooltip_text = button.accessibility_name
 
@@ -311,7 +386,8 @@ func _react_counters() -> void:
 
 
 func stat_button(key: String) -> Button:
-	return {"coins": coins, "fragments": fragments, "energy": energy, "build_points": build_stat}.get(key)
+	return {"coins": coins, "fragments": fragments, "energy": energy, "build_points": build_stat,
+		"shields": shield_stat, "magic_points": crystal_chip}.get(key)
 
 
 func pop_stat(key: String, gained := 0, strength := 1.0) -> void:
@@ -371,7 +447,7 @@ func gain_badge(key: String, gained: int, button: Control) -> Control:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.add_child(row)
 	var icon := TextureRect.new()
-	icon.texture = ICONS[PRIZE_ICONS.get(key,"coin")]
+	icon.texture = prize_icon(key)
 	icon.custom_minimum_size = Vector2(28,28)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -458,10 +534,10 @@ func show_landing(text: String, camera: Camera3D, point: Vector3, key := "") -> 
 	frame.shadow_color = Color(tint,0.35)
 	frame.shadow_size = 8
 	if PRIZE_ICONS.has(key):
-		frame.content_margin_left = 58
+		frame.content_margin_left = 64
 		label.add_theme_stylebox_override("normal",frame)
 		var badge := TextureRect.new()
-		badge.texture = ICONS[PRIZE_ICONS[key]]
+		badge.texture = prize_icon(key)
 		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		badge.size = Vector2(40,40)
@@ -490,7 +566,7 @@ func show_landing(text: String, camera: Camera3D, point: Vector3, key := "") -> 
 
 
 const TINTS := {"coins":Color("#ffda79"),"fragments":Color("#85eeff"),"energy":Color("#b0ffb4"),
-	"build_points":Color("#ffb487"),"quest_tokens":Color("#efb6ff")}
+	"build_points":Color("#ffb487"),"quest_tokens":Color("#efb6ff"),"magic_points":Color("#d7b4ff"),"shields":Color("#9fc8ff")}
 
 func prize_color(key: String) -> Color:
 	return TINTS.get(key,GOLD)
@@ -504,6 +580,8 @@ func fly_prize(key: String, point: Vector3, camera: Camera3D, balance: int, spec
 		"energy": target = energy
 		"fragments": target = fragments
 		"build_points": target = build_stat
+		"shields": target = shield_stat
+		"magic_points": target = crystal_chip
 		_:
 			var caption := "Jetoane"
 			var chip := _label("%s · %d" % [caption,balance],21)
@@ -517,7 +595,7 @@ func fly_prize(key: String, point: Vector3, camera: Camera3D, balance: int, spec
 			lifetime.tween_property(chip,"modulate:a",0.0,0.18)
 			lifetime.tween_callback(chip.queue_free)
 	var icon := TextureRect.new()
-	icon.texture = ICONS[PRIZE_ICONS[key]]
+	icon.texture = prize_icon(key)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.size = Vector2(43,43)
@@ -601,37 +679,46 @@ func _ready() -> void:
 	build_stat.accessibility_name = "Puncte de construcție"
 	top.add_child(build_stat)
 	top.move_child(build_stat,bag.get_index())
+	# Etapa 4.4: village shields, shown as filled / capacity.
+	shield_stat = _button("",func() -> void: _open_bag())
+	shield_stat.name = "Scuturi"
+	shield_stat.icon = SHIELD_ICON
+	shield_stat.expand_icon = true
+	shield_stat.accessibility_name = "Scuturi"
+	top.add_child(shield_stat)
+	top.move_child(shield_stat,bag.get_index())
 	# The Bag becomes a compact icon so five controls fit the portrait bar without clipping.
 	bag.text = ""
 	bag.icon = preload("res://assets/crystal/bag.svg")
 	bag.expand_icon = true
 	bag.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bag.add_theme_constant_override("icon_max_width",40)
-	bag.custom_minimum_size = Vector2(66,64)
+	bag.custom_minimum_size = Vector2(60,64)
 	bag.size_flags_horizontal = Control.SIZE_SHRINK_END
 	bag.accessibility_name = "Sac · inventar și setări"
 	bag.tooltip_text = bag.accessibility_name
-	top.add_theme_constant_override("separation",6)
+	top.add_theme_constant_override("separation",5)
 	# Counters use a slightly bolder face so numbers read at a glance on small screens.
 	var numerals := FontVariation.new()
 	numerals.base_font = ThemeDB.fallback_font
 	numerals.variation_embolden = 0.28
-	var ratios := [1.18,1.0,1.18,0.92]
-	var fills := [Color("#ffd277"),Color("#8fddef"),Color("#9bdcc0"),Color("#ffb487")]
-	for i in range(4):
-		var stat: Button = [coins,fragments,energy,build_stat][i]
+	# Six controls share the portrait bar: compact icons and margins, widths weighted by content.
+	var ratios := [1.15,1.0,1.15,1.1,0.75]
+	var fills := [Color("#ffd277"),Color("#8fddef"),Color("#9bdcc0"),Color("#ffb487"),Color("#9fc8ff")]
+	for i in range(5):
+		var stat: Button = [coins,fragments,energy,build_stat,shield_stat][i]
 		stat.add_theme_font_override("font",numerals)
-		stat.add_theme_font_size_override("font_size",22)
-		stat.add_theme_constant_override("icon_max_width",32)
-		stat.add_theme_constant_override("h_separation",5)
+		stat.add_theme_font_size_override("font_size",21)
+		stat.add_theme_constant_override("icon_max_width",27)
+		stat.add_theme_constant_override("h_separation",4)
 		stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stat.size_flags_stretch_ratio = ratios[i]
-		stat.custom_minimum_size = Vector2(96,64)
+		stat.custom_minimum_size = Vector2(72,64)
 		stat.clip_text = true
 		stat.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var plate := _style(Color("#1e424d"),fills[i],22)
-		plate.content_margin_left = 9
-		plate.content_margin_right = 9
+		var plate := _style(Color("#1e424d"),fills[i],20)
+		plate.content_margin_left = 7
+		plate.content_margin_right = 7
 		stat.add_theme_stylebox_override("normal",plate)
 	energy_bar.show_percentage = false
 	energy_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -711,7 +798,7 @@ func _make_upgrade_panel() -> void:
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cost_box.add_child(line)
 		var icon := TextureRect.new()
-		icon.texture = ICONS[PRIZE_ICONS[key]]
+		icon.texture = prize_icon(key)
 		icon.custom_minimum_size = Vector2(30,30)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -874,6 +961,8 @@ func _layout() -> void:
 func _refresh_crystal(s: Dictionary) -> void:
 	var ready := Crystal.is_ready(s)
 	var text := "Super Cristal gata!" if ready else "Super Cristal  %d/%d" % [Crystal.charge(s),Crystal.target(s)]
+	# Etapa 4.4: MAGIC points are saved and shown here; they power the Super Crystal from Etapa 4.6.
+	text += "  ·  ✦ %d magie" % int(shown.get("magic_points",0))
 	if crystal_chip.text == text:
 		return
 	crystal_chip.text = text

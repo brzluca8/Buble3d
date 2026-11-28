@@ -45,7 +45,7 @@ func _fields(game: RefCounted) -> Dictionary:
 
 
 func static_checks() -> void:
-	for kind in ["coin","crystal","construction","magic","quest"]:
+	for kind in ECONOMY.tile_rules:
 		check(Loop.CATEGORY_TINT.has(kind),"Culoare de categorie pentru " + kind)
 	var used := {}
 	for tile in range(1,36):

@@ -80,9 +80,9 @@ func texts() -> void:
 
 
 func land_on_construction(game: Profile) -> int:
-	# Tile 5 is a construction tile in the authored layout; 3 + (1+1) lands there.
-	check(ECONOMY.kind(5,RULES.tile_count) == "construction","Căsuța 5 are ciocan")
-	check(game.set_resource("energy",50) and game.teleport(3),"Poziție de test")
+	# Etapa 4.4 board: tile 2 is a construction tile; 0 + (1+1) lands there without passing START.
+	check(ECONOMY.kind(2,RULES.tile_count) == "construction","Căsuța 2 are ciocan")
+	check(game.set_resource("energy",50) and game.teleport(0),"Poziție de test")
 	map.get_node("DeveloperPanel").sync_map()
 	await frames()
 	var before := int(game.state.wallet.build_points)
@@ -98,7 +98,8 @@ func landing_rewards(game: Profile) -> void:
 		var before := await land_on_construction(game)
 		var expected: int = [2,3,4,5][level]
 		check(int(game.state.wallet.build_points) == before + expected,"Wallet +%d la nivelul %d" % [expected,level])
-		check(game.state.last_roll.landing == {"resource":"build_points","amount":expected},"Chitanța aterizării nivel %d" % level)
+		var landing: Dictionary = game.state.last_roll.landing
+		check(landing.resource == "build_points" and int(landing.amount) == expected and int(landing.multiplier) == 1 and landing.tile == "construction","Chitanța aterizării nivel %d" % level)
 		check(map.hud.shown.build_points == before and map.hud.build_stat.text == str(before),"HUD ascunde premiul până la aterizare")
 		map.hud.skip.pressed.emit()
 		await frames()
@@ -201,7 +202,7 @@ func upgrades(game: Profile) -> void:
 		await frames()
 		if str(entry[2]).is_empty():
 			check(game.state.levels[slot] == 2 and game.state.wallet.coins == wallet.coins - cost.coins and game.state.wallet.build_points == wallet.build_points - cost.build_points,"Upgrade deduce exact ambele resurse")
-			check(map.hud.build_stat.text == str(game.state.wallet.build_points) and map.hud.bonus_now.text == "+125 de monede","HUD și panou după upgrade")
+			check(map.hud.build_stat.text == str(game.state.wallet.build_points) and map.hud.bonus_now.text.begins_with("+125 / +250 / +500 monede"),"HUD și panou după upgrade")
 			check(Save.new(Profile.PREFIX).state.wallet.build_points == wallet.build_points - cost.build_points,"Deducerea salvată")
 		else:
 			check(game.state.levels[slot] == 1 and game.state.wallet == wallet,"Upgrade refuzat fără cost")
@@ -256,7 +257,7 @@ func interrupted(game: Profile) -> void:
 	var again: Profile = map.game
 	check(again.state.wallet.build_points == before + 3 and not again.busy,"Restart: punctele o singură dată")
 	check(map.hud.build_stat.text == str(before + 3),"Restart: HUD cu soldul salvat")
-	check(again.state.board_position_index == 5 and map.visual_tile == 5,"Restart: Lerik pe căsuța confirmată")
+	check(again.state.board_position_index == 2 and map.visual_tile == 2,"Restart: Lerik pe căsuța confirmată")
 
 
 ## Etapa 4.3 animation refinements: no pose pop on a state change, springs that do not depend on
@@ -331,7 +332,7 @@ func layout() -> void:
 		var hud: Node = map.hud
 		var view: Vector2 = hud.get_viewport().get_visible_rect().size
 		var controls: Array = hud.top.get_children()
-		check(controls.size() == 5 and controls[3] == hud.build_stat and controls[4] == hud.bag,"Ordinea barei de sus " + str(pixels))
+		check(controls.size() == 6 and controls[3] == hud.build_stat and controls[4] == hud.shield_stat and controls[5] == hud.bag,"Ordinea barei de sus " + str(pixels))
 		for i in range(controls.size()):
 			var a: Control = controls[i]
 			var box := Rect2(a.global_position,a.size)
