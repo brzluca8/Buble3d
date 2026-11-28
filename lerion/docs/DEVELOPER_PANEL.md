@@ -114,3 +114,7 @@ Pagina „Resurse” face **modificări reale**, salvate numai în profilul DEBU
 ## Extensii Etapa 4.5
 
 „Clădiri”: nivel construit (Mina 0–3, restul 0–5), avarii 0–2 (fără scuturi), nivel funcțional și bonus afișate, Repară 1 / Repară complet, Atac complet (scut întâi, regula Minei), Mina (pornește, +12 h pe ceasul DEBUG, termină ciclul, colectează, atacabilitate, fereastră), calculatoarele Han și Moară. Vezi [ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md](ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md).
+
+## Extensii Etapa 4.6
+
+„Super Cristal”: MAGIE 0/49/50/99/100/199/200, roată + categorie forțate, scuturi 0/3 și 3/3 (substituție), Moara 0–5 + energie forțată, simulări pe fiecare roată, recuperare după restart. „Cufere”: legendar și bani (500/1500/3500), deschiderea celor 5 tipuri, simulări inclusiv pentru legendar. Vezi [ETAPA_4_6_SUPER_CRISTAL_CUFERE.md](ETAPA_4_6_SUPER_CRISTAL_CUFERE.md).

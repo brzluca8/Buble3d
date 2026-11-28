@@ -11,14 +11,15 @@ const CardView := preload("res://scripts/crystal/card_view.gd")
 const Fx := preload("res://scripts/crystal/prize_fx.gd")
 const ChestArt := preload("res://scripts/crystal/chest_art.gd")
 const ChestStage := preload("res://scripts/crystal/chest_stage.gd")
-const RAY_TINT := {"wood": Color(1.0,0.8,0.5), "silver": Color(0.75,0.9,1.0), "gold": Color(1.0,0.86,0.4)}
-const READY_RAYS := {"wood": 0.2, "silver": 0.4, "gold": 0.75}
+const RAY_TINT := {"wood": Color(1.0,0.8,0.5), "silver": Color(0.75,0.9,1.0), "gold": Color(1.0,0.86,0.4),
+	"legendary": Color(0.85,0.62,1.0), "money": Color(1.0,0.86,0.45)}
+const READY_RAYS := {"wood": 0.2, "silver": 0.4, "gold": 0.75, "legendary": 0.95, "money": 0.25}
 const GOLD := Color("#ffd06a")
 const CREAM := Color("#fff3d6")
 const NAVY := Color("#0f2552")
-const TINT := {"wood": Color("#b9763a"), "silver": Color("#cfdde9"), "gold": Color("#ffc93a")}
-const DARK := {"wood": Color("#6e3d17"), "silver": Color("#7d8fa3"), "gold": Color("#b67b12")}
-const FX_STYLE := {"common": "wood", "uncommon": "silver", "rare": "gold"}
+const TINT := {"wood": Color("#b9763a"), "silver": Color("#cfdde9"), "gold": Color("#ffc93a"), "legendary": Color("#9b5fe0"), "money": Color("#8a5a2e")}
+const DARK := {"wood": Color("#6e3d17"), "silver": Color("#7d8fa3"), "gold": Color("#b67b12"), "legendary": Color("#3d1c6e"), "money": Color("#4e2f14")}
+const FX_STYLE := {"common": "wood", "uncommon": "silver", "rare": "legendary", "legendary": "gold"}
 enum Phase { HIDDEN, READY, OPENING, REVEAL, DONE, OUTRO }
 const FAST := 2.5
 
@@ -27,6 +28,8 @@ var hud: CanvasLayer
 var sounds: Node
 var reduced := false
 var kind := "wood"
+## Value of the oldest money chest, shown before opening (set by the game).
+var next_money_coins := 0
 var owned := 0
 var receipt: Dictionary = {}
 var screen := Control.new()
@@ -144,11 +147,19 @@ func open(chest_kind: String, count: int) -> void:
 	title.text = Crystal.chest_name(kind)
 	subtitle.text = "Ai %d %s. Deschide unul acum." % [count,"cufăr de acest tip" if count == 1 else "cufere de acest tip"]
 	var parts := PackedStringArray()
-	for item: Dictionary in Cards.rarities():
-		var chance := Cards.rarity_probability(kind,item.id)
-		if chance > 0.0:
-			parts.append("%s %d%%" % [item.name,roundi(chance*100.0)])
-	odds_label.text = "%d cărți · %s\n%s" % [Cards.chest_size(kind)," · ".join(parts),str(Crystal.config().chests.get(kind,{}).get("hint",""))]
+	if kind == "money":
+		odds_label.text = "Numai monede · valoare fixată la câștig: %d monede (cel mai vechi cufăr de bani)" % next_money_coins
+	else:
+		for item: Dictionary in Cards.rarities():
+			var chance := Cards.rarity_probability(kind,item.id)
+			if chance > 0.0:
+				parts.append("%s %d%%" % [item.name,roundi(chance*100.0)])
+		var extra := ""
+		var rules: Dictionary = Cards.data().chests[kind]
+		if rules.has("very_rare"):
+			extra = "\nMinimum o carte rară · %d%% șansă pe cufăr pentru o carte foarte rară%s" % [int(rules.very_rare.chance_percent),
+				"" if not Cards.cards_of_rarity(str(rules.very_rare.rarity)).is_empty() else " (catalogul nu are încă astfel de cărți)"]
+		odds_label.text = "%d %s · %s%s\n%s" % [Cards.chest_size(kind),"carte" if Cards.chest_size(kind) == 1 else "cărți"," · ".join(parts),extra,Crystal.chest_hint(kind)]
 	open_button.disabled = count < 1
 	later_button.disabled = false
 	_present()
@@ -340,22 +351,22 @@ func _burst() -> void:
 	chest.rotation = 0.0
 	chest.scale = Vector2.ONE
 	chest.burst()
-	ray_power = {"wood": 0.7, "silver": 1.0, "gold": 1.6}[kind]
+	ray_power = {"wood": 0.7, "silver": 1.0, "gold": 1.6, "legendary": 2.0, "money": 0.8}.get(kind,0.8)
 	if sounds:
 		sounds.play_event("chest_open")
 	fx.reduced = reduced
 	var top := _chest_center() - Vector2(0,40)
 	fx.play(top,kind)
-	if kind == "gold" and not reduced:
+	if kind in ["gold","legendary"] and not reduced:
 		# Second, wider burst a moment later and a short screen shake: the gold chest feels bigger.
 		var again := create_tween()
 		again.tween_interval(0.18)
-		again.tween_callback(func() -> void: fx.play(top + Vector2(0,-30),"gold"))
+		again.tween_callback(func() -> void: fx.play(top + Vector2(0,-30),"gold" if kind == "gold" else "legendary"))
 		_shake_screen(10.0)
 	elif kind == "silver" and not reduced:
 		_shake_screen(4.0)
 	if not reduced:
-		flash.color.a = {"wood": 0.2, "silver": 0.35, "gold": 0.6}[kind]
+		flash.color.a = {"wood": 0.2, "silver": 0.35, "gold": 0.6, "legendary": 0.7, "money": 0.25}.get(kind,0.3)
 		var fade := create_tween()
 		fade.tween_property(flash,"color:a",0.0,0.45)
 
@@ -462,7 +473,7 @@ func _finish() -> void:
 		view.modulate.a = 1.0
 	revealed = cards.size()
 	phase = Phase.DONE
-	summary.text = Cards.describe(receipt)
+	summary.text = "+%d monede" % int(receipt.get("coins",0)) if str(receipt.get("chest","")) == "money" else Cards.describe(receipt)
 	_buttons()
 	_layout()
 

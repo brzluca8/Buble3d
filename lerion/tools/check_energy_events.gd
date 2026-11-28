@@ -264,17 +264,18 @@ func crystal_compatibility() -> void:
 	var game := PairSave.new(p,T)
 	game.state.clock_mark = 0
 	game.start_event("pufi_festival",T)
-	game.state.crystal_charge = 50
+	# Etapa 4.6: a wheel is opened with MAGIC (Blue, 50).
+	game.state.wallet.magic_points = 50
 	game.state.energy = 95
 	var points: int = game.state.event.points
-	var receipt := game.spin_wheel(T + 1)
-	check(not receipt.is_empty() and game.state.event.points == points and game.state.crystal_charge == 0,"Rotirea nu schimbă punctele de eveniment")
+	var receipt := game.spin_wheel(T + 1,"blue")
+	check(not receipt.is_empty() and game.state.event.points == points and game.state.wallet.magic_points == 0,"Rotirea nu schimbă punctele de eveniment")
 	check(game.state.energy >= 95,"Premiul ruletei se adaugă")
 	game.acknowledge_spin(int(receipt.id))
-	# Rolls keep charging the crystal while an event runs.
-	var charge: int = game.state.crystal_charge
-	_land(game,0,Vector2i(1,1),T + 2)
-	check(game.state.crystal_charge == charge + 1 and game.state.event.points == points + 3,"Încărcare cristal + puncte în aceeași aruncare")
+	# Etapa 4.6: a MAGIC tile charges the crystal and gives event points in the same roll.
+	var magic: int = game.state.wallet.magic_points
+	_land(game,0,Vector2i(2,3),T + 2)
+	check(game.state.wallet.magic_points == magic + 10 and game.state.event.points == points + 5,"MAGIE + puncte de eveniment în aceeași aruncare")
 	var reload := Save.new(p,T + 3)
 	check(reload.state.event == game.state.event and reload.state.crystal_charge == game.state.crystal_charge and reload.state.chests == game.state.chests,"Salvare comună")
 	_clean(p)
@@ -299,7 +300,7 @@ func migration() -> void:
 		hashes.append(FileAccess.get_sha256(game._path(slot)) if FileAccess.file_exists(game._path(slot)) else "")
 	var loaded := Save.new(p,T)
 	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"Salvare v5 încărcată")
-	check(loaded.state.wallet == old.wallet.merged({"magic_points":0}) and loaded.state.levels == old.levels and loaded.state.chests == old.chests and loaded.state.crystal_charge == 33 and loaded.state.board_position_index == 21,"Progresul existent rămâne")
+	check(loaded.state.wallet == old.wallet.merged({"magic_points":0}) and loaded.state.levels == old.levels and loaded.state.chests == old.chests.merged({"legendary":0}) and loaded.state.crystal_charge == 33 and loaded.state.board_position_index == 21,"Progresul existent rămâne")
 	check(loaded.state.event.is_empty() and loaded.state.clock_mark == 0 and loaded.state.energy == 61,"Energie și câmpuri noi neutre")
 	var again := []
 	for slot in range(2):
@@ -344,7 +345,7 @@ func developer_tools() -> void:
 		for count in [1,10,100]:
 			var before: int = profile.state.chests[kind]
 			check(profile.add_chests(kind,count) and profile.state.chests[kind] == before + count,"+%d %s" % [count,kind])
-	check(profile.state.chests == {"wood":111,"silver":111,"gold":111},"Inventar 111 × 3")
+	check(profile.state.chests == {"wood":111,"silver":111,"gold":111,"legendary":0},"Inventar 111 × 3")
 	check(profile.verify_saved().identical,"Verificarea salvării: memorie = disc")
 	check(not profile.add_chests("platinum",1) and not profile.add_chests("wood",0),"Cufere invalide refuzate")
 	# Events.
@@ -373,14 +374,15 @@ func developer_tools() -> void:
 	var kept: Dictionary = profile.state.duplicate(true)
 	check(not profile.reset_part("chests",false),"Resetare selectivă cere confirmare")
 	check(profile.reset_part("chests",true) and profile.state.chests == Crystal.empty_chests() and profile.state.energy == kept.energy and profile.state.wallet == kept.wallet and profile.state.levels == kept.levels,"Resetare selectivă: numai cuferele")
-	check(profile.set_crystal(30,0) and profile.reset_part("crystal",true) and profile.state.crystal_charge == 0 and profile.state.chests == Crystal.empty_chests(),"Resetare selectivă: cristal")
+	check(profile.set_magic(30) and profile.reset_part("crystal",true) and profile.state.wallet.magic_points == 0 and profile.state.chests == Crystal.empty_chests(),"Resetare selectivă: cristal (MAGIE)")
 	check(not profile.reset_part("necunoscut",true),"Parte necunoscută refuzată")
 	# Crystal tools.
-	check(profile.set_crystal(49,0) and Crystal.charge(profile.state) == 49 and profile.charge_crystal() and Crystal.is_ready(profile.state),"Cristal: 49 și încărcare instantanee")
-	check(profile.force_prize("energy_30") and profile.set_energy(90),"Premiu forțat energie")
-	var receipt := profile.spin_wheel()
-	check(receipt.prize == "energy_30" and profile.state.energy == 120,"90 + 30 = 120")
-	check(profile.spin_history_text().contains("+30 energie"),"Istoric premii")
+	# Etapa 4.6: MAGIC charges the crystal; the wheel prize is forced per wheel and category.
+	check(profile.set_magic(49) and not Crystal.is_ready(profile.state) and profile.charge_crystal("blue") and Crystal.is_ready(profile.state),"Cristal: 49 MAGIE, apoi încărcare pentru Albastră")
+	check(profile.force_prize("blue","energy",2) and profile.set_energy(90),"Premiu forțat energie")
+	var receipt := profile.spin_wheel(-1,"blue")
+	check(receipt.category == "energy" and receipt.amount == 30 and profile.state.energy == 120,"90 + 30 = 120")
+	check(profile.spin_history_text().contains("blue") and profile.spin_history_text().contains("energy"),"Istoric premii")
 	# Isolation: nothing above touched the normal profile.
 	var after := []
 	for slot in range(2):

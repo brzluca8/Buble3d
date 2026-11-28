@@ -6,7 +6,9 @@ extends RefCounted
 const PALETTE := {
 	"wood": {"base": Color("#b9763a"), "light": Color("#d99a58"), "dark": Color("#6a3a16"), "metal": Color("#8b919b"), "lock": Color("#9aa1ad")},
 	"silver": {"base": Color("#c9d8e6"), "light": Color("#f2f8ff"), "dark": Color("#6b8097"), "metal": Color("#8fa4ba"), "lock": Color("#eaf3fb")},
-	"gold": {"base": Color("#ffc93a"), "light": Color("#fff0a0"), "dark": Color("#b4780f"), "metal": Color("#e09a1c"), "lock": Color("#fff3b8")}}
+	"gold": {"base": Color("#ffc93a"), "light": Color("#fff0a0"), "dark": Color("#b4780f"), "metal": Color("#e09a1c"), "lock": Color("#fff3b8")},
+	"legendary": {"base": Color("#7a3fc4"), "light": Color("#b48cf0"), "dark": Color("#3d1c6e"), "metal": Color("#f2c14e"), "lock": Color("#ffe7a3")},
+	"money": {"base": Color("#8a5a2e"), "light": Color("#b07b45"), "dark": Color("#4e2f14"), "metal": Color("#3f9a5a"), "lock": Color("#ffd35a")}}
 const GEMS := [Color("#ff4d6d"), Color("#4dd0ff"), Color("#6bf08f")]
 
 
@@ -35,10 +37,11 @@ static func draw(canvas: CanvasItem, kind: String, lid: float, glow: float, age:
 	var dark: Color = tone.dark
 	var metal: Color = tone.metal
 	var body := Rect2(30, 120, 240, 120)
-	var tier := ["wood", "silver", "gold"].find(kind)
+	# Money chests draw like wood (planks); legendary like gold (gems, crown) in its own colours.
+	var tier := 0 if kind == "money" else ["wood", "silver", "gold", "legendary"].find(kind)
 	# Aura behind the chest: none for wood, cool shimmer for silver, radiant gold.
 	if aura and tier > 0:
-		var halo: Color = Color("#bfe6ff") if tier == 1 else Color("#ffd866")
+		var halo: Color = Color("#bfe6ff") if tier == 1 else (Color("#d7a8ff") if tier == 3 else Color("#ffd866"))
 		var breath := 0.5 + 0.5*sin(age*2.0)
 		for k in range(3):
 			canvas.draw_circle(Vector2(150, 170), (118.0 + k*26.0)*(1.0 + 0.04*breath), Color(halo, (0.1 if tier == 1 else 0.17)*(1.0 - k*0.28)))

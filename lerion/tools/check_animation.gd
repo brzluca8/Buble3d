@@ -261,7 +261,7 @@ func scene_flow() -> void:
 	check(map.game.state == snapshot,"Cameo-urile și trezirea nu modifică starea")
 	# Crystal invite and WOW 2: crystal dive.
 	next = map.game.state.duplicate(true)
-	next.crystal_charge = Crystal.target(next)
+	next.wallet.magic_points = Crystal.cost("blue")
 	map.game._commit(next)
 	map._refresh()
 	await frames(3)
@@ -293,7 +293,7 @@ func scene_flow() -> void:
 	map.free()
 	map = _start(p)
 	await frames(3)
-	check(map.game.state.crystal_charge == mid.crystal_charge and map.game.pending_spin().is_empty() and not map.wheel_open(),"Închidere în timpul scufundării: cristalul rămâne încărcat")
+	check(map.game.state.wallet.magic_points == mid.wallet.magic_points and map.game.pending_spin().is_empty() and not map.wheel_open(),"Închidere în timpul scufundării: MAGIE neconsumată")
 	# Quick quality switching while effects run.
 	map.awaken()
 	for i in range(9):

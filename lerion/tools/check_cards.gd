@@ -61,7 +61,7 @@ func catalog() -> void:
 	for item: Dictionary in cards:
 		joined.append(item.id)
 	check(",".join(joined).sha256_text() == ",".join(PackedStringArray(["c1_01","c1_02","c1_03","c1_04","c1_05","c1_06","c2_01","c2_02","c2_03","c2_04","c2_05","c2_06","c3_01","c3_02","c3_03","c3_04","c3_05","c3_06","c4_01","c4_02","c4_03","c4_04","c4_05","c4_06","c5_01","c5_02","c5_03","c5_04","c5_05","c5_06","c6_01","c6_02","c6_03","c6_04","c6_05","c6_06"])).sha256_text(),"Identificatori stabili, în ordine")
-	check(Cards.chest_size("wood") == 3 and Cards.chest_size("silver") == 4 and Cards.chest_size("gold") == 5,"3 / 4 / 5 cărți")
+	check(Cards.chest_size("wood") == 1 and Cards.chest_size("silver") == 2 and Cards.chest_size("gold") == 3 and Cards.chest_size("legendary") == 5,"1 / 2 / 3 / 5 cărți (Etapa 4.6)")
 	for kind: String in Cards.CHEST_KINDS:
 		var total := 0.0
 		for item: Dictionary in Cards.rarities():
@@ -70,16 +70,16 @@ func catalog() -> void:
 	check(Cards.rarity_probability("gold","rare") > Cards.rarity_probability("silver","rare") and Cards.rarity_probability("silver","rare") > Cards.rarity_probability("wood","rare"),"Aurul are cele mai bune șanse la rare")
 	check(Cards.rarity_probability("wood","common") > 0.7,"Lemnul: predominant comune")
 	# The wheel chances stay exactly as before.
-	var wheel := {"energy_10":28,"energy_20":18,"energy_30":10,"chest_wood":24,"chest_silver":15,"chest_gold":5}
+	var wheel := {"wood":15,"silver":10}
 	for id: String in wheel:
-		check(is_equal_approx(Crystal.probability(id),wheel[id]/100.0),"Ruleta neschimbată: " + id)
+		check(is_equal_approx(Crystal.probability("blue",id),wheel[id]/100.0),"Roata Albastră: " + id)
 
 
 func draws() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026
 	for kind: String in Cards.CHEST_KINDS:
-		var counts := {"common":0,"uncommon":0,"rare":0}
+		var counts := {"common":0,"uncommon":0,"rare":0,"legendary":0}
 		var openings := 40000
 		for i in range(openings):
 			var ids := Cards.draw_contents(rng,kind)
@@ -87,6 +87,9 @@ func draws() -> void:
 			for id: String in ids:
 				counts[Cards.card(id).rarity] += 1
 		var drawn := openings*Cards.chest_size(kind)
+		# The legendary chest adds its own guarantees (tested in check_super_crystal.gd).
+		if kind == "legendary":
+			continue
 		for rarity_id: String in counts:
 			var observed: float = 100.0*float(counts[rarity_id])/drawn
 			var expected: float = Cards.rarity_probability(kind,rarity_id)*100.0
@@ -96,8 +99,8 @@ func draws() -> void:
 		var all := true
 		for id: String in ids:
 			all = all and Cards.card(id).rarity == forced
-		check(all and ids.size() == 5,"Raritate forțată " + forced)
-	check(Cards.draw_contents(rng,"wood","inexistent").size() == 3,"Raritate necunoscută: ignorată")
+		check(all and ids.size() == Cards.chest_size("gold"),"Raritate forțată " + forced)
+	check(Cards.draw_contents(rng,"wood","inexistent").size() == Cards.chest_size("wood"),"Raritate necunoscută: ignorată")
 	# Every card can come out of some chest.
 	var seen := {}
 	for i in range(3000):
@@ -113,14 +116,14 @@ func transaction() -> void:
 	check(game.open_chest("wood").is_empty() and game.state.seq == 1 or game.open_chest("wood").is_empty(),"Fără cufăr: refuzat")
 	var untouched: Dictionary = game.state.duplicate(true)
 	check(game.open_chest("platinum").is_empty() and game.state == untouched,"Tip necunoscut: refuzat")
-	game.state.chests = {"wood":2,"silver":1,"gold":1}
+	game.state.chests = {"wood":2,"silver":1,"gold":1,"legendary":0}
 	game._commit(game.state.duplicate(true))
 	var before: Dictionary = game.state.duplicate(true)
 	game.rng.seed = 5
 	var receipt := game.open_chest("wood")
-	check(not receipt.is_empty() and receipt.cards.size() == 3 and receipt.chest == "wood" and not receipt.presented,"Cufăr de lemn: 3 cărți")
+	check(not receipt.is_empty() and receipt.cards.size() == Cards.chest_size("wood") and receipt.chest == "wood" and not receipt.presented,"Cufăr de lemn: %d carte" % Cards.chest_size("wood"))
 	check(game.state.chests.wood == before.chests.wood - 1 and game.state.chests.silver == before.chests.silver and game.state.chests.gold == before.chests.gold,"Se consumă exact un cufăr")
-	check(Cards.total_copies(game.state) == 3 and game.state.chests_opened == 1 and game.state.seq == before.seq + 1,"Cărți și cufăr într-o singură salvare")
+	check(Cards.total_copies(game.state) == Cards.chest_size("wood") and game.state.chests_opened == 1 and game.state.seq == before.seq + 1,"Cărți și cufăr într-o singură salvare")
 	check(game.state.wallet == before.wallet and game.state.energy == before.energy and game.state.levels == before.levels and game.state.board_position_index == before.board_position_index and game.state.crystal_charge == before.crystal_charge,"Restul progresului neatins")
 	var seq: int = game.state.seq
 	check(game.open_chest("wood").is_empty() and game.state.seq == seq and game.state.chests.wood == 1,"Dublu tap: a doua deschidere refuzată până la confirmare")
@@ -132,12 +135,13 @@ func transaction() -> void:
 	game.state.cards = {}
 	game.state.last_open = {}
 	var next: Dictionary = game.state.duplicate(true)
-	var direct := Cards.open(next,"gold",["c1_01","c1_01","c2_03","c1_01","c6_06"])
+	next.chests.legendary = 1
+	var direct := Cards.open(next,"legendary",["c1_01","c1_01","c2_03","c1_01","c6_06"])
 	check(direct.new == [true,false,true,false,true] and direct.counts == [1,2,1,3,1] and next.cards.c1_01 == 3,"Duplicate în același cufăr: NOUĂ o singură dată, apoi numărul de exemplare")
 	check(Cards.unique_owned(next) == 3 and Cards.total_copies(next) == 5 and Cards.duplicate_copies(next) == 2,"Unice 3, exemplare 5, duplicate 2")
 	var invalid: Dictionary = game.state.duplicate(true)
 	check(Cards.open(invalid,"wood",["c1_01","nu_exista","c2_01"]).is_empty() and invalid == game.state,"Carte necunoscută: nimic nu se schimbă")
-	check(Cards.open(invalid,"wood",["c1_01"]).is_empty(),"Număr greșit de cărți: refuzat")
+	check(Cards.open(invalid,"wood",["c1_01","c2_01"]).is_empty(),"Număr greșit de cărți: refuzat")
 	# Several chests: the inventory accumulates and survives a reload.
 	for kind in ["wood","silver","gold"]:
 		game.state.chests[kind] = 1
@@ -181,7 +185,7 @@ func compatibility() -> void:
 	var hashes := _hashes(p)
 	var loaded := Save.new(p)
 	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"Salvare v6 încărcată")
-	check(loaded.state.chests == old.chests and loaded.state.wallet == old.wallet.merged({"magic_points":0}) and loaded.state.levels == old.levels and loaded.state.energy == 130 and loaded.state.board_position_index == 19 and loaded.state.crystal_charge == 12,"Progresul și cuferele v6 rămân")
+	check(loaded.state.chests == old.chests.merged({"legendary":0}) and loaded.state.wallet == old.wallet.merged({"magic_points":0}) and loaded.state.levels == old.levels and loaded.state.energy == 130 and loaded.state.board_position_index == 19 and loaded.state.crystal_charge == 12,"Progresul și cuferele v6 rămân")
 	check(loaded.state.cards == {} and loaded.state.chests_opened == 0 and loaded.state.last_open.is_empty(),"Câmpuri noi neutre")
 	check(hashes == _hashes(p),"Încărcarea nu rescrie salvarea v6")
 	var receipt := loaded.open_chest("gold")
@@ -191,7 +195,7 @@ func compatibility() -> void:
 
 func developer_tools() -> void:
 	var normal := Save.new(prefix + "_normal")
-	normal.state.chests = {"wood":5,"silver":5,"gold":5}
+	normal.state.chests = {"wood":5,"silver":5,"gold":5,"legendary":0}
 	normal._commit(normal.state.duplicate(true))
 	var normal_hash := _hashes(prefix + "_normal")
 	var profile := Profile.new()
@@ -203,7 +207,7 @@ func developer_tools() -> void:
 	var all_rare := true
 	for id: String in receipt.cards:
 		all_rare = all_rare and Cards.card(id).rarity == "rare"
-	check(all_rare and receipt.cards.size() == 4,"Cufăr de argint cu 4 cărți rare forțate")
+	check(all_rare and receipt.cards.size() == Cards.chest_size("silver"),"Cufăr de argint cu cărți rare forțate")
 	profile.acknowledge_open(int(receipt.id))
 	check(profile.force_rarity("") and profile.forced_rarity == "","Rarități aleatorii")
 	var kept: Dictionary = profile.state.duplicate(true)
@@ -214,11 +218,12 @@ func developer_tools() -> void:
 		check(report.unique_cards <= 36 and report.unique_cards + report.duplicate_copies == report.total_copies,"Unice + duplicate = exemplare")
 		if entry[1] >= 1000:
 			for rarity_id: String in report.observed_percent:
-				check(absf(float(report.observed_percent[rarity_id]) - float(report.expected_percent[rarity_id])) < 2.0,"Distribuție observată ≈ configurată: " + rarity_id)
+				# 1000 gold chests = 3000 cards since Etapa 4.6 (was 5000): ±3 points ≈ 3.7 standard deviations.
+				check(absf(float(report.observed_percent[rarity_id]) - float(report.expected_percent[rarity_id])) < 3.0,"Distribuție observată ≈ configurată: " + rarity_id)
 			check(report.unique_cards == 36,"1000 de cufere de aur: toate cele 36 de cărți apar")
 	var forced := profile.simulate_chests("wood",20,4101,"uncommon")
-	check(forced.by_rarity.uncommon == 60 and forced.by_rarity.common == 0 and forced.by_rarity.rare == 0,"Simulare cu raritate forțată")
-	check(profile.state == kept and Save.new(prefix + "_normal").state.chests == {"wood":5,"silver":5,"gold":5},"Simulările nu scriu în profil")
+	check(forced.by_rarity.uncommon == 20*Cards.chest_size("wood") and forced.by_rarity.common == 0 and forced.by_rarity.rare == 0,"Simulare cu raritate forțată")
+	check(profile.state == kept and Save.new(prefix + "_normal").state.chests == {"wood":5,"silver":5,"gold":5,"legendary":0},"Simulările nu scriu în profil")
 	# Save and reopen test on the real DEBUG profile.
 	var saved := profile.verify_cards_saved()
 	check(saved.identical and saved.unique == saved.unique_disk and saved.copies == saved.copies_disk,"Memorie = disc")
@@ -262,14 +267,14 @@ func scene_flow() -> void:
 	var game: RefCounted = map.game
 	# 1. Win a chest on the wheel, then open it right away.
 	var state: Dictionary = game.state.duplicate(true)
-	state.crystal_charge = 50
+	state.wallet.magic_points = 50
 	game._commit(state)
 	game.rng.seed = 1
 	var wanted := -1
 	for attempt in range(5000):
 		var probe := RandomNumberGenerator.new()
 		probe.seed = attempt
-		if Crystal.draw(probe) == "chest_silver":
+		if Crystal.draw(probe,"blue").category == "silver":
 			wanted = attempt
 			break
 	check(wanted >= 0,"Seed pentru cufăr de argint")
@@ -285,7 +290,7 @@ func scene_flow() -> void:
 	tap.pressed = true
 	tap.button_index = MOUSE_BUTTON_LEFT
 	map.wheel._screen_input(tap)
-	check(game.state.last_spin.prize == "chest_silver" and game.state.chests.silver == 1,"Cufăr de argint câștigat la ruletă")
+	check(game.state.last_spin.category == "silver" and game.state.chests.silver == 1,"Cufăr de argint câștigat la Roata Albastră")
 	check(map.wheel.open_now_button.visible,"Buton «Deschide acum» pe premiul de cufăr")
 	map.wheel.open_now_button.pressed.emit()
 	map.wheel.open_now_button.pressed.emit()
@@ -300,22 +305,23 @@ func scene_flow() -> void:
 	button.pressed.emit()
 	button.pressed.emit()
 	var receipt: Dictionary = game.state.last_open
-	check(game.state.seq == before.seq + 1 and receipt.chest == "silver" and receipt.cards.size() == 4 and game.state.chests.silver == 0,"Dublu tap: un singur cufăr consumat, 4 cărți")
-	check(map.chest_screen.phase == ChestScreen.Phase.OPENING and Cards.total_copies(game.state) == 4 and not receipt.presented,"Cărțile sunt salvate înainte de animație")
+	var silver_size := Cards.chest_size("silver")
+	check(game.state.seq == before.seq + 1 and receipt.chest == "silver" and receipt.cards.size() == silver_size and game.state.chests.silver == 0,"Dublu tap: un singur cufăr consumat")
+	check(map.chest_screen.phase == ChestScreen.Phase.OPENING and Cards.total_copies(game.state) == silver_size and not receipt.presented,"Cărțile sunt salvate înainte de animație")
 	# 3. Cards are revealed one by one.
 	check(await _wait(ChestScreen.Phase.REVEAL,map),"Cufărul se deschide și cărțile apar")
-	check(map.chest_screen.cards.size() == 4 and map.chest_screen.revealed <= 1,"Cărțile încep întoarse")
+	check(map.chest_screen.cards.size() == silver_size and map.chest_screen.revealed <= 1,"Cărțile încep întoarse")
 	var seen_counts := []
 	for i in range(40):
 		await create_timer(0.1).timeout
 		seen_counts.append(map.chest_screen.revealed)
-	check(map.chest_screen.phase == ChestScreen.Phase.DONE or map.chest_screen.revealed >= 3,"Cărțile se dezvăluie pe rând")
+	check(map.chest_screen.phase == ChestScreen.Phase.DONE or map.chest_screen.revealed >= silver_size - 1,"Cărțile se dezvăluie pe rând")
 	var monotonic := true
 	for i in range(1,seen_counts.size()):
 		monotonic = monotonic and seen_counts[i] >= seen_counts[i-1] and seen_counts[i] - seen_counts[i-1] <= 1
 	check(monotonic,"Una câte una")
 	check(await _wait(ChestScreen.Phase.DONE,map),"Toate cărțile dezvăluite")
-	for i in range(4):
+	for i in range(silver_size):
 		var view = map.chest_screen.cards[i]
 		check(view.face_up and view.card.id == receipt.cards[i],"Cartea %d: fața corectă" % i)
 		check(view.badge == ("NOUĂ!" if receipt.new[i] else "×%d" % int(receipt.counts[i])),"Cartea %d: marcaj NOUĂ / exemplare" % i)
@@ -343,7 +349,7 @@ func scene_flow() -> void:
 					owned += 1
 	for id: String in map.game.state.cards:
 		copies_total += int(map.game.state.cards[id])
-	check(owned == Cards.unique_owned(map.game.state) and copies_total == 4,"Inventarul afișează cărțile unice; exemplarele totale = 4")
+	check(owned == Cards.unique_owned(map.game.state) and copies_total == silver_size,"Inventarul afișează cărțile unice; exemplarele totale = cărțile cufărului")
 	map.cards_screen.close()
 	# 5. Close the game in the middle of the opening animation.
 	var next: Dictionary = map.game.state.duplicate(true)
@@ -361,7 +367,7 @@ func scene_flow() -> void:
 	await process_frame
 	await process_frame
 	await process_frame
-	check(map.chest_screen.is_open() and map.chest_screen.phase == ChestScreen.Phase.DONE and map.chest_screen.cards.size() == 5,"La redeschidere se afișează cele 5 cărți confirmate")
+	check(map.chest_screen.is_open() and map.chest_screen.phase == ChestScreen.Phase.DONE and map.chest_screen.cards.size() == Cards.chest_size("gold"),"La redeschidere se afișează cărțile confirmate ale cufărului de aur")
 	check(map.game.state.cards == confirmed.cards and map.game.state.chests == confirmed.chests and map.game.state.wallet == confirmed.wallet and map.game.state.levels == confirmed.levels and map.game.state.board_position_index == confirmed.board_position_index,"Fără pierdere, fără dublare, restul neatins")
 	map.chest_screen._on_continue()
 	check(map.game.pending_open().is_empty() and map.game.state.cards == confirmed.cards,"Confirmare după repornire")
@@ -381,11 +387,11 @@ func scene_flow() -> void:
 	check(map.chest_screen.speed == ChestScreen.FAST,"Accelerare")
 	await create_timer(0.3).timeout
 	map.chest_screen._on_skip()
-	check(map.chest_screen.phase == ChestScreen.Phase.DONE and map.chest_screen.revealed == 3,"Omitere: toate cărțile afișate imediat")
+	check(map.chest_screen.phase == ChestScreen.Phase.DONE and map.chest_screen.revealed == Cards.chest_size("wood"),"Omitere: toate cărțile afișate imediat")
 	var skipped: Dictionary = map.game.state.last_open
-	for i in range(3):
+	for i in range(Cards.chest_size("wood")):
 		check(map.chest_screen.cards[i].face_up and map.chest_screen.cards[i].card.id == skipped.cards[i],"Carte afișată după omitere")
-	check(not skipped.presented and Cards.total_copies(map.game.state) >= 3,"Omiterea nu schimbă cărțile salvate")
+	check(not skipped.presented and Cards.total_copies(map.game.state) >= Cards.chest_size("wood"),"Omiterea nu schimbă cărțile salvate")
 	map.chest_screen._on_continue()
 	await create_timer(0.4).timeout
 	# Tap-to-reveal.
@@ -422,13 +428,13 @@ func panel_flow() -> void:
 	await process_frame
 	await process_frame
 	var restarted: Node = current_scene
-	check(restarted != map and restarted.chest_screen.is_open() and restarted.chest_screen.phase == ChestScreen.Phase.DONE and restarted.chest_screen.cards.size() == 4,"Test restart: cărțile confirmate reapar")
+	check(restarted != map and restarted.chest_screen.is_open() and restarted.chest_screen.phase == ChestScreen.Phase.DONE and restarted.chest_screen.cards.size() == Cards.chest_size("silver"),"Test restart: cărțile confirmate reapar")
 	var copies: int = Cards.total_copies(restarted.game.state)
 	restarted.chest_screen._on_continue()
 	check(Cards.total_copies(restarted.game.state) == copies and restarted.game.pending_open().is_empty(),"Test restart: fără dublare")
 	var restarted_panel = restarted.get_node("DeveloperPanel")
 	restarted_panel.refresh_data()
-	check(restarted_panel.card_status.text.contains("exemplare înainte") and restarted_panel.card_status.text.contains("(așteptat +4)"),"Panoul compară înainte/după")
+	check(restarted_panel.card_status.text.contains("exemplare înainte") and restarted_panel.card_status.text.contains("(așteptat +%d)" % Cards.chest_size("silver")),"Panoul compară înainte/după")
 	restarted_panel.chest_report.text = ""
 	restarted_panel.sim_kind.select(2)
 	restarted.game.simulate_chests("gold",10)

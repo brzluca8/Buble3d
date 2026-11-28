@@ -1,68 +1,65 @@
 {
-  "version": 1,
-  "first_target": 50,
-  "later_target": 100,
-  "charge_per_roll": 1,
-  "prizes": [
+  "version": 2,
+  "_note": "Etapa 4.6. Super Cristalul se încarcă numai cu puncte MAGIE (căsuțele MAGIE). Jucătorul alege manual roata; costul ei se scade, surplusul rămâne. Ponderile sunt valori inițiale de balans: fiecare roată și fiecare listă de opțiuni sunt normalizate după suma ponderilor. Premiile de energie primesc bonusul Morii o singură dată (energy_service); multiplicatorul zarurilor nu se aplică roților.",
+  "magic_cap": 200,
+  "tiers": [
+    {"id": "dim", "from": 0, "name": "Neîncărcat", "color": "#5f8fa6"},
+    {"id": "blue", "from": 50, "name": "Albastru", "color": "#4fa3ff"},
+    {"id": "green", "from": 100, "name": "Verde", "color": "#3fd98a"},
+    {"id": "purple", "from": 200, "name": "Mov · MAX", "color": "#b77bff"}
+  ],
+  "wheels": [
     {
-      "id": "energy_10",
-      "kind": "energy",
-      "amount": 10,
-      "weight": 28,
-      "label": "+10 energie"
+      "id": "blue", "name": "Roata Albastră", "cost": 50,
+      "colors": {"fill": "#1d4fa3", "fill_alt": "#2766c4", "rim": "#cfe3f5", "accent": "#7fc3ff", "deep": "#0c2350"},
+      "categories": [
+        {"id": "energy", "kind": "energy", "label": "Energie", "weight": 30,
+         "options": [{"amount": 10, "weight": 50}, {"amount": 20, "weight": 35}, {"amount": 30, "weight": 15}]},
+        {"id": "build", "kind": "build_points", "label": "Puncte de construcție", "weight": 25,
+         "options": [{"amount": 5, "weight": 40}, {"amount": 10, "weight": 40}, {"amount": 15, "weight": 20}]},
+        {"id": "money", "kind": "money_chest", "label": "Cufăr de bani", "weight": 20,
+         "options": [{"coins": 500, "weight": 50}, {"coins": 1000, "weight": 35}, {"coins": 1500, "weight": 15}]},
+        {"id": "wood", "kind": "chest", "chest": "wood", "label": "Cufăr de lemn", "weight": 15},
+        {"id": "silver", "kind": "chest", "chest": "silver", "label": "Cufăr de argint", "weight": 10}
+      ]
     },
     {
-      "id": "chest_wood",
-      "kind": "chest",
-      "chest": "wood",
-      "amount": 1,
-      "weight": 24,
-      "label": "Cufăr de lemn"
+      "id": "green", "name": "Roata Verde", "cost": 100,
+      "colors": {"fill": "#13704a", "fill_alt": "#1c8f5e", "rim": "#bff2d6", "accent": "#5ff0a6", "deep": "#08321f"},
+      "categories": [
+        {"id": "money", "kind": "money_chest", "label": "Cufăr de bani", "weight": 20,
+         "options": [{"coins": 1500, "weight": 50}, {"coins": 2500, "weight": 35}, {"coins": 3500, "weight": 15}]},
+        {"id": "wood", "kind": "chest", "chest": "wood", "label": "Cufăr de lemn", "weight": 10},
+        {"id": "silver", "kind": "chest", "chest": "silver", "label": "Cufăr de argint", "weight": 25},
+        {"id": "gold", "kind": "chest", "chest": "gold", "label": "Cufăr de aur", "weight": 10},
+        {"id": "energy", "kind": "energy", "label": "Energie mare", "weight": 20,
+         "options": [{"amount": 30, "weight": 50}, {"amount": 45, "weight": 35}, {"amount": 60, "weight": 15}]},
+        {"id": "shields", "kind": "shields", "label": "Scuturi (reîncărcare)", "weight": 15,
+         "when_full": {"kind": "energy", "amount": 30, "label": "30 energie (scuturile sunt pline)"}}
+      ]
     },
     {
-      "id": "energy_20",
-      "kind": "energy",
-      "amount": 20,
-      "weight": 18,
-      "label": "+20 energie"
-    },
-    {
-      "id": "chest_silver",
-      "kind": "chest",
-      "chest": "silver",
-      "amount": 1,
-      "weight": 15,
-      "label": "Cufăr de argint"
-    },
-    {
-      "id": "energy_30",
-      "kind": "energy",
-      "amount": 30,
-      "weight": 10,
-      "label": "+30 energie"
-    },
-    {
-      "id": "chest_gold",
-      "kind": "chest",
-      "chest": "gold",
-      "amount": 1,
-      "weight": 5,
-      "label": "Cufăr de aur"
+      "id": "purple", "name": "Roata Mov", "cost": 200,
+      "colors": {"fill": "#4a2384", "fill_alt": "#5e2ea3", "rim": "#f2d48a", "accent": "#d7a8ff", "deep": "#220c42"},
+      "categories": [
+        {"id": "silver", "kind": "chest", "chest": "silver", "label": "Cufăr de argint", "weight": 35},
+        {"id": "gold", "kind": "chest", "chest": "gold", "label": "Cufăr de aur", "weight": 35},
+        {"id": "legendary", "kind": "chest", "chest": "legendary", "label": "Cufăr legendar", "weight": 10},
+        {"id": "energy_80", "kind": "energy", "label": "Energie 80", "weight": 12, "options": [{"amount": 80, "weight": 1}]},
+        {"id": "energy_160", "kind": "energy", "label": "Energie 160", "weight": 8, "options": [{"amount": 160, "weight": 1}]}
+      ]
     }
   ],
   "chests": {
-    "wood": {
-      "name": "Cufăr de lemn",
-      "hint": "Predominant cărți comune"
-    },
-    "silver": {
-      "name": "Cufăr de argint",
-      "hint": "Mai multe cărți de raritate intermediară"
-    },
-    "gold": {
-      "name": "Cufăr de aur",
-      "hint": "Șanse superioare pentru cărți rare"
-    }
+    "money": {"name": "Cufăr de bani", "hint": "Numai monede, valoare fixată la câștig"},
+    "wood": {"name": "Cufăr de lemn", "hint": "1 carte, în principal comună"},
+    "silver": {"name": "Cufăr de argint", "hint": "2 cărți, șanse mai bune la rară"},
+    "gold": {"name": "Cufăr de aur", "hint": "3 cărți, șanse mai bune la rară și epică"},
+    "legendary": {"name": "Cufăr legendar", "hint": "5 cărți, minimum una rară"}
   },
-  "_note": "Numărul de cărți și ponderile raritaților sunt în CONFIG/cards.json."
+  "legacy_prizes": {
+    "_note": "Premiile ruletei v1 (Etapele 3.0–4.5), păstrate doar pentru a afișa chitanțele vechi.",
+    "energy_10": "+10 energie", "energy_20": "+20 energie", "energy_30": "+30 energie",
+    "chest_wood": "Cufăr de lemn", "chest_silver": "Cufăr de argint", "chest_gold": "Cufăr de aur"
+  }
 }

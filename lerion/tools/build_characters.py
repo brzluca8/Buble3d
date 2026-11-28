@@ -151,11 +151,14 @@ def pufi():
 def chest(kind):
     """A stylised 3D chest for the opening screen. Parts: Corp, Capac (lid, hinged at the back),
     Lacat, Interior (glow surface), and tier decorations on the lid so they move with it."""
-    art.rng = random.Random({'wood': 9401, 'silver': 9402, 'gold': 9403}[kind])
+    art.rng = random.Random({'wood': 9401, 'silver': 9402, 'gold': 9403, 'legendary': 9404, 'money': 9405}[kind])
     tone = {
         'wood':   dict(base='b5733a', light='d69455', dark='6a3a16', metal='7f8791', trim='8b919b'),
         'silver': dict(base='c8d7e6', light='f1f7ff', dark='5f7690', metal='5fe0cf', trim='9db1c6'),
         'gold':   dict(base='f4b52f', light='ffe08a', dark='a8690c', metal='d88a12', trim='fff0a8'),
+        # Etapa 4.6: same body and lid as the others, new finishes only.
+        'legendary': dict(base='7a3fc4', light='b48cf0', dark='3d1c6e', metal='f2c14e', trim='ffe7a3'),
+        'money':  dict(base='8a5a2e', light='b07b45', dark='4e2f14', metal='3f9a5a', trim='ffd35a'),
     }[kind]
     parts = {name: Mesh() for name in ['Corp', 'Capac', 'Lacat', 'Interior']}
     body, lid = parts['Corp'], parts['Capac']
@@ -164,7 +167,7 @@ def chest(kind):
     box(body, 0, -.02, 0, W+.06, .09, D+.06, tone['dark'], bevel=.03)     # plinth
     for x in (-.43, .43):
         box(body, x, -.01, 0, .14, H+.02, D+.04, tone['metal'], bevel=.025)  # vertical bands
-    if kind == 'wood':
+    if kind in ('wood', 'money'):
         for y in (.17, .34, .5):
             box(body, 0, y, D/2-.02, W-.08, .02, .04, tone['dark'], bevel=.006)   # plank seams
     else:
@@ -200,6 +203,17 @@ def chest(kind):
         lathe(lid, 0, H+.34, -.02, [(0, .09, 'fff0a8'), (.08, .11, 'ffd65a'), (.16, .0, 'ffe07a')], 5)  # crown spike
         for x in (-.55, .55):
             box(body, x, .2, .3, .1, .1, .1, 'ff4d6d', bevel=.04)
+    if kind == 'legendary':
+        for x, c in [(-.3, 'ff5fd2'), (-.1, '7fe8ff'), (.1, 'ffe07a'), (.3, '9cff8a')]:
+            box(lid, x, H+.3, .02, .11, .09, .11, c, bevel=.035)                   # four gems
+        lathe(lid, 0, H+.34, -.02, [(0, .1, 'ffe7a3'), (.1, .12, 'f2c14e'), (.2, .0, 'fff2c0')], 6)  # tall crown spike
+        for x in (-.55, .55):
+            box(body, x, .2, .3, .1, .1, .1, 'ff5fd2', bevel=.04)
+            box(body, x, .42, .3, .08, .08, .08, 'f2c14e', bevel=.03)
+    if kind == 'money':
+        for x in (-.28, 0, .28):                                                    # coin stack on the lid
+            lathe(lid, x, H+.29, .04, [(0, .1, 'ffd35a'), (.035, .1, 'f2b33a'), (.07, .0, 'ffe58a')], 8)
+        box(body, 0, .25, D/2+.03, .3, .14, .03, '3f9a5a', bevel=.01)             # green money band
     art.write_glb('chest_' + kind, parts)
 
 
@@ -207,5 +221,5 @@ if __name__ == '__main__':
     lerik()
     pongo()
     pufi()
-    for k in ('wood', 'silver', 'gold'):
+    for k in ('wood', 'silver', 'gold', 'legendary', 'money'):
         chest(k)

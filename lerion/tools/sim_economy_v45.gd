@@ -7,6 +7,7 @@ extends SceneTree
 const Profile := preload("res://scripts/developer/dev_profile.gd")
 const ECONOMY := preload("res://assets/board/economy.tres")
 const RULES := preload("res://assets/board/rules.tres")
+const Crystal := preload("res://scripts/crystal/super_crystal_service.gd")
 const DAY := 86400
 const MAX_DAYS := 60
 ## B assumptions (placeholders for 4.7 / 4.8, NOT game data): coins per attack / heist landing at x1
@@ -90,8 +91,9 @@ func run(multiplier: int, daily_energy: int, occasional: bool, prefer: Array, es
 				var gained := ECONOMY.inn_reward(base,game.functional_level(SLOTS.inn))
 				game.state.wallet.coins = int(game.state.wallet.coins) + gained
 				coins_estimated += gained
-			# Magic Wheel when charged (energy or chest prize, Mill bonus included).
-			if not game.spin_wheel(now).is_empty():
+			# Etapa 4.6: the most valuable wheel the MAGIC allows (energy / build points count; chests do not).
+			var wheels: PackedStringArray = Crystal.available(game.state)
+			if not wheels.is_empty() and not game.spin_wheel(now,wheels[-1]).is_empty():
 				game.acknowledge_spin(int(game.state.last_spin.id))
 			buy(game,prefer)
 			if done(game):

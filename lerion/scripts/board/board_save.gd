@@ -9,7 +9,7 @@ const Energy := preload("res://scripts/economy/energy_service.gd")
 const Events := preload("res://scripts/economy/event_service.gd")
 const Cards := preload("res://scripts/economy/card_service.gd")
 const WALLET := ["coins","build_points","fragments","tickets"]
-const VERSION := 9
+const VERSION := 10
 ## Why the last roll request was refused (not enough energy, invalid multiplier). Empty after a roll.
 var last_refusal := ""
 
@@ -73,6 +73,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		next.wallet.quest_tokens = 0
 		_add_board_fields(next)
 		_add_building_fields(next)
+		_add_crystal_v10_fields(next)
 		if not _commit(next):
 			state.clear()
 			return
@@ -93,6 +94,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		Cards.empty_fields(migrated)
 		_add_board_fields(migrated)
 		_add_building_fields(migrated)
+		_add_crystal_v10_fields(migrated)
 		if not _commit(migrated):
 			state.clear()
 			return
@@ -106,6 +108,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		Cards.empty_fields(state)
 		_add_board_fields(state)
 		_add_building_fields(state)
+		_add_crystal_v10_fields(state)
 	state.wallet.quest_tokens = int(state.wallet.quest_tokens)
 	# JSON numbers are doubles. Restore integer resource and movement counters.
 	for field: String in ["version","energy","seq","tick","laps","board_position_index","tile_count","crystal_charge","super_crystal_remaining_landings"]:
@@ -134,15 +137,22 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 	state.crystal_activations = int(state.crystal_activations)
 	for kind: String in Crystal.CHEST_KINDS:
 		state.chests[kind] = int(state.chests[kind])
-	for field: String in ["id","amount","base_amount","bonus_percent"]:
+	for field: String in ["id","amount","base_amount","bonus_percent","version","option","coins","village","credited","cost","magic_before","magic_after"]:
 		if state.last_spin.has(field):
 			state.last_spin[field] = int(state.last_spin[field])
+	state.money_chest_seq = int(state.money_chest_seq)
+	for chest: Dictionary in state.money_chests:
+		for field: String in ["id","coins","village"]:
+			chest[field] = int(chest[field])
 	state.clock_mark = int(state.clock_mark)
 	state.chests_opened = int(state.chests_opened)
 	for id: String in state.cards:
 		state.cards[id] = int(state.cards[id])
 	if not state.last_open.is_empty():
 		state.last_open.id = int(state.last_open.id)
+		for field: String in ["coins","money_id","village"]:
+			if state.last_open.has(field):
+				state.last_open[field] = int(state.last_open[field])
 		for i in range(state.last_open.counts.size()):
 			state.last_open.counts[i] = int(state.last_open.counts[i])
 	for field: String in ["start","end","points"]:
@@ -214,7 +224,24 @@ func _valid_board(s: Variant) -> bool:
 		return false
 	if s.version >= 9 and not _valid_buildings(s):
 		return false
-	return _integer(s.crystal_charge,Crystal.max_target()) and _integer(s.super_crystal_remaining_landings,3)
+	# crystal_charge is the retired roll counter (Etapele 3.0–4.5): kept for old saves, no longer used.
+	if s.version >= 10 and not _integer(s.wallet.get("magic_points"),Crystal.magic_cap()):
+		return false
+	return _integer(s.crystal_charge,LEGACY_CHARGE_MAX) and _integer(s.super_crystal_remaining_landings,3)
+
+
+## Etapa 4.6 fields: legendary chests, money chests (fixed value), album data, MAGIC within the cap.
+## The old roll-based crystal charge is not converted into MAGIC (no approved rule); points above the
+## new 200 cap (possible in 4.4/4.5 saves) are trimmed once and the trimmed amount is recorded.
+const LEGACY_CHARGE_MAX := 100
+
+func _add_crystal_v10_fields(s: Dictionary) -> void:
+	Crystal.empty_fields(s)
+	Cards.empty_fields(s)
+	var points := int(s.wallet.get("magic_points",0))
+	if points > Crystal.magic_cap():
+		s.magic_trimmed_at_migration = points - Crystal.magic_cap()
+		s.wallet.magic_points = Crystal.magic_cap()
 
 
 ## Etapa 4.5 fields: damage per building (0..2, never above the built level) and the Mine cycle.
@@ -311,7 +338,7 @@ func roll(now := -1, multiplier := 1) -> Dictionary:
 	var points := Events.award_landing(next,ECONOMY.kind(steps[-1],RULES.tile_count),now)
 	if points > 0:
 		next.last_roll.event_points = points
-	Crystal.charge_after_roll(next)
+	# Etapa 4.6: the Super Crystal is charged only by MAGIC tiles; a roll alone adds nothing.
 	if not _commit(next):
 		return {}
 	busy = true
@@ -334,6 +361,12 @@ func _apply_landing(next: Dictionary, landing: Dictionary) -> void:
 			next.shields = maxi(before,ECONOMY.shield_capacity)
 			landing.amount = int(next.shields) - before
 			landing.shields = int(next.shields)
+		"magic_points":
+			# Capped at 200: the receipt shows what was actually added, no hidden balance.
+			var had := int(next.wallet.get("magic_points",0))
+			landing.requested = int(landing.amount)
+			next.wallet.magic_points = mini(Crystal.magic_cap(),had + int(landing.amount))
+			landing.amount = int(next.wallet.magic_points) - had
 		_:
 			next.wallet[landing.resource] = int(next.wallet.get(landing.resource,0)) + int(landing.amount)
 
@@ -350,15 +383,24 @@ func _draw_faces() -> Vector2i:
 	return Dice.draw(rng)
 
 
-## Magic Wheel transaction: the prize is drawn once, then the consumed charge, the prize and
-## the receipt are written in the same save. The animation only presents this receipt.
-func spin_wheel(now := -1) -> Dictionary:
-	if busy or state.is_empty() or not Crystal.is_ready(state) or not pending_spin().is_empty():
+## MAGIC wheel transaction (Etapa 4.6): the chosen wheel, the MAGIC balance and the pending receipt
+## are checked; the prize is drawn once (category, then option); shield substitution, the Mill bonus
+## and the fixed money-chest value are resolved; MAGIC is debited and the prize credited; then ONE save
+## with the receipt. The animation only presents this receipt. A failed save grants and debits nothing.
+func spin_wheel(now := -1, wheel_id := "") -> Dictionary:
+	last_refusal = ""
+	if busy or state.is_empty() or not pending_spin().is_empty():
+		return {}
+	if Crystal.wheel(wheel_id).is_empty():
+		last_refusal = "Alege o roată."
+		return {}
+	if not Crystal.can_open(state,wheel_id):
+		last_refusal = "%s cere %d MAGIE · ai %d." % [Crystal.wheel(wheel_id).name,Crystal.cost(wheel_id),Crystal.magic(state)]
 		return {}
 	now = clock(now)
 	var next := state.duplicate(true)
 	_regen(next,now)
-	var receipt := Crystal.spin(next,_draw_prize(),_mill_percent(next))
+	var receipt := Crystal.spin(next,wheel_id,_draw_prize(wheel_id),_mill_percent(next),ECONOMY.shield_capacity,ECONOMY.village_index)
 	if receipt.is_empty() or not _commit(next):
 		return {}
 	return receipt.duplicate()
@@ -380,8 +422,8 @@ func acknowledge_spin(id: int) -> bool:
 	return _commit(next)
 
 
-func _draw_prize() -> String:
-	return Crystal.draw(rng)
+func _draw_prize(wheel_id: String) -> Dictionary:
+	return Crystal.draw(rng,wheel_id)
 
 
 # Energy regeneration. The rules are in scripts/economy/energy_service.gd.
@@ -482,10 +524,42 @@ func claim_event_reward(milestone_id: String, now := -1) -> Dictionary:
 func open_chest(kind: String) -> Dictionary:
 	if busy or state.is_empty() or not pending_open().is_empty():
 		return {}
+	if kind == "money":
+		return open_money_chest()
 	var next := state.duplicate(true)
 	Cards.empty_fields(next)
-	var receipt := Cards.open(next,kind,_draw_cards(kind)) if int(next.chests.get(kind,0)) > 0 and kind in Cards.CHEST_KINDS else {}
+	var receipt := {}
+	if int(next.chests.get(kind,0)) > 0 and kind in Cards.CHEST_KINDS:
+		var drawn := _draw_chest(kind)
+		receipt = Cards.open(next,kind,drawn.cards)
+		if not receipt.is_empty() and kind == "legendary":
+			# Recorded for transparency and tests: one very-rare roll per legendary chest.
+			receipt.very_rare_roll = drawn.very_rare_roll
+			receipt.very_rare_available = drawn.very_rare_available
+			next.last_open = receipt.duplicate(true)
 	if receipt.is_empty() or not _commit(next):
+		return {}
+	return receipt.duplicate(true)
+
+
+func money_chest_count() -> int:
+	return state.get("money_chests",[]).size()
+
+
+## Opens the oldest money chest: only coins, exactly the value fixed when it was won. One save,
+## with a receipt in last_open (chest "money"), presented like the card chests.
+func open_money_chest() -> Dictionary:
+	if busy or state.is_empty() or not pending_open().is_empty() or money_chest_count() == 0:
+		return {}
+	var next := state.duplicate(true)
+	Cards.empty_fields(next)
+	var chest: Dictionary = next.money_chests.pop_front()
+	next.wallet.coins = int(next.wallet.coins) + int(chest.coins)
+	var receipt := {"id": int(next.last_open.get("id",0)) + 1, "chest": "money", "cards": [], "new": [], "counts": [],
+		"coins": int(chest.coins), "money_id": int(chest.id), "village": int(chest.village), "presented": false}
+	next.chests_opened = int(next.chests_opened) + 1
+	next.last_open = receipt
+	if not _commit(next):
 		return {}
 	return receipt.duplicate(true)
 
@@ -507,7 +581,11 @@ func acknowledge_open(id: int) -> bool:
 
 
 func _draw_cards(kind: String) -> Array:
-	return Cards.draw_contents(rng,kind,_forced_rarity())
+	return _draw_chest(kind).cards
+
+
+func _draw_chest(kind: String) -> Dictionary:
+	return Cards.draw_chest(rng,kind,_forced_rarity())
 
 
 func _forced_rarity() -> String:

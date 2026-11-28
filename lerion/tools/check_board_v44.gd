@@ -215,6 +215,8 @@ func construction_and_magic() -> void:
 			var receipt := land(g,0,2,multiplier)
 			var points: int = [3,4,6,9,13,18][level]*multiplier
 			check(receipt.landing.resource == "build_points" and receipt.landing.amount == points and g.state.wallet.build_points == before.wallet.build_points + points,"Construcție nivel %d x%d = %d" % [level,multiplier,points])
+			# Etapa 4.6: MAGIC is capped at 200; start from 0 so the full value is credited.
+			g.state.wallet.magic_points = 0
 			before = g.state.duplicate(true)
 			receipt = land(g,0,5,multiplier)
 			var magic: int = [10,12,14,16,18,20][level]*multiplier
@@ -284,7 +286,8 @@ func transactions() -> void:
 	var before: Dictionary = g.state.duplicate(true)
 	var receipt := land(g,0,2,5)
 	check(int(receipt.event_points) == 3 and g.state.event.points == before.event.points + 3,"Puncte de eveniment nemultiplicate în 4.4")
-	check(g.state.crystal_charge == before.crystal_charge + 1,"Super Cristalul: o singură încărcare pe aruncare, la orice multiplicator")
+	# Etapa 4.6: a roll no longer charges the crystal; only MAGIC tiles do (tile 2 is construction).
+	check(g.state.crystal_charge == before.crystal_charge and g.state.wallet.magic_points == before.wallet.magic_points,"Super Cristalul nu se încarcă din aruncări, la niciun multiplicator")
 	check(g.state.chests == before.chests and g.state.levels == before.levels,"Cuferele și nivelurile nu se multiplică")
 	# Save failure: nothing debited, granted or moved.
 	g.state.energy = 40
@@ -323,7 +326,7 @@ func compatibility() -> void:
 	for key in ["coins","fragments","build_points","tickets","quest_tokens"]:
 		check(loaded.state.wallet[key] == old.wallet[key],"Resursa %s păstrată" % key)
 	check(loaded.state.wallet.magic_points == 0 and loaded.state.shields == ECONOMY.shields_initial,"Câmpuri noi neutre")
-	check(loaded.state.levels == old.levels and loaded.state.energy == 73 and loaded.state.board_position_index == 10 and loaded.state.chests == old.chests,"Niveluri, energie, poziție și cufere păstrate")
+	check(loaded.state.levels == old.levels and loaded.state.energy == 73 and loaded.state.board_position_index == 10 and loaded.state.chests == old.chests.merged({"legendary":0}),"Niveluri, energie, poziție și cufere păstrate")
 	check(loaded.state.last_roll.landing == {"resource":"fragments","amount":6},"Chitanța veche (fragmente) rămâne validă")
 	check(hashes(loaded) == files,"Încărcarea nu rescrie salvarea veche")
 	loaded.state.energy = 73
@@ -408,7 +411,7 @@ func scene() -> void:
 	map._roll()
 	map._finish()
 	await process_frame
-	check(hud.crystal_chip.text.contains("%d magie" % int(game.state.wallet.magic_points)) and int(game.state.wallet.magic_points) == 50,"Magia afișată lângă Super Cristal (x5 = 50)")
+	check(hud.crystal_chip.text.contains("%d/200 MAGIE" % int(game.state.wallet.magic_points)) and int(game.state.wallet.magic_points) == 50,"Magia afișată lângă Super Cristal (x5 = 50)")
 	# Restart during a walk: same state, no second grant.
 	game.teleport(30)
 	map.get_node("DeveloperPanel").sync_map()

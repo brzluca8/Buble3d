@@ -36,7 +36,7 @@ func _commit(next: Dictionary) -> bool:
 		var log: Array = next.get("debug_log",[]).duplicate(true)
 		var ev: Dictionary = next.get("event",{})
 		log.append({"op":op,"seq":int(state.get("seq",0))+1,"tile":next.board_position_index,"energy":next.energy,
-			"coins":next.wallet.coins,"charge":next.crystal_charge,"chests":next.chests.duplicate(),
+			"coins":next.wallet.coins,"charge":next.crystal_charge,"magic":int(next.wallet.get("magic_points",0)),"chests":next.chests.duplicate(),
 			"event_points":int(ev.get("points",0)),"skew":int(next.get("debug_skew",0)),
 			"prize":str(next.last_spin.get("prize","")),"spin_id":int(next.last_spin.get("id",0))})
 		while log.size() > LOG_LIMIT:
@@ -145,78 +145,100 @@ func cards_summary() -> String:
 	return "Cărți unice %d/%d · exemplare %d · duplicate %d · cufere deschise %d" % [Cards.unique_owned(state),Cards.catalog().size(),
 		Cards.total_copies(state),Cards.duplicate_copies(state),int(state.chests_opened)]
 
-func _draw_prize() -> String:
-	if allowed() and not forced_prize.is_empty():
-		return Crystal.draw(rng,forced_prize)
-	return super()
+## Forced wheel draw for the next spin (DEBUG): wheel id + category id (+ option index, -1 = random).
+var forced_wheel := ""
+var forced_option := -1
 
-func spin_wheel(now := -1) -> Dictionary:
+func _draw_prize(wheel_id: String) -> Dictionary:
+	if allowed() and not forced_prize.is_empty() and forced_wheel == wheel_id:
+		return Crystal.draw(rng,wheel_id,forced_prize,forced_option)
+	return super(wheel_id)
+
+func spin_wheel(now := -1, wheel_id := "") -> Dictionary:
 	if not allowed():
 		return {}
-	op = "spin"
-	var receipt := super(now)
+	op = "spin " + wheel_id
+	var receipt := super(now,wheel_id)
 	op = ""
 	if not receipt.is_empty():
 		forced_prize = ""
+		forced_wheel = ""
+		forced_option = -1
 	return receipt
 
-## Next spin only; cleared after a saved spin, on profile reset and on restart.
-func force_prize(id: String) -> bool:
-	if not allowed() or busy or (not id.is_empty() and Crystal.prize_index(id) < 0):
+## Next spin of `wheel_id` lands on `category` (and `option` when >= 0). Cleared after a saved spin.
+func force_prize(wheel_id: String, category := "", option := -1) -> bool:
+	if not allowed() or busy:
 		return false
-	forced_prize = id
+	if not category.is_empty() and Crystal.category_index(wheel_id,category) < 0:
+		return false
+	forced_wheel = wheel_id
+	forced_prize = category
+	forced_option = option
 	return true
 
-## Sets the crystal progress directly. `activations` 0 means the first (50-roll) cycle.
-func set_crystal(charge: int, activations: int) -> bool:
-	if not allowed() or busy or charge < 0 or activations < 0:
+## MAGIC balance for tests (0..200).
+func set_magic(points: int) -> bool:
+	if not allowed() or busy or points < 0 or points > Crystal.magic_cap():
 		return false
 	var next := state.duplicate(true)
-	next.crystal_activations = activations
-	next.crystal_charge = mini(charge,Crystal.target(next))
-	op = "set_crystal"
+	next.wallet.magic_points = points
+	op = "magic=%d" % points
 	return _commit(next)
 
-func charge_crystal() -> bool:
-	return set_crystal(Crystal.target(state),int(state.crystal_activations))
+## Enough MAGIC for a wheel (DEBUG shortcut used by the visual tests).
+func charge_crystal(wheel_id := "blue") -> bool:
+	return set_magic(maxi(Crystal.magic(state),Crystal.cost(wheel_id)))
 
-func set_chests(wood: int, silver: int, gold: int) -> bool:
+func set_chests(wood: int, silver: int, gold: int, legendary := -1) -> bool:
 	if not allowed() or busy or mini(wood,mini(silver,gold)) < 0:
 		return false
 	var next := state.duplicate(true)
-	next.chests = {"wood":wood,"silver":silver,"gold":gold}
+	next.chests = {"wood":wood,"silver":silver,"gold":gold,"legendary":maxi(0,legendary) if legendary >= 0 else int(next.chests.get("legendary",0))}
 	op = "set_chests"
 	return _commit(next)
 
-## Many spins on an in-memory copy, through the same transaction. The profile is untouched.
-func simulate_spins(count: int, seed_value := 3001) -> Dictionary:
-	if not allowed() or count < 1 or count > 100000:
+## Adds a money chest with a chosen value (DEBUG), fixed to the current village.
+func add_money_chest(coins: int) -> bool:
+	if not allowed() or busy or coins < 1:
+		return false
+	var next := state.duplicate(true)
+	Crystal.empty_fields(next)
+	next.money_chest_seq = int(next.money_chest_seq) + 1
+	next.money_chests.append({"id":int(next.money_chest_seq),"coins":coins,"village":ECONOMY.village_index,"source":"debug"})
+	op = "money_chest %d" % coins
+	return _commit(next)
+
+## Many spins of one wheel on an in-memory copy, through the same transaction. The profile is untouched.
+func simulate_spins(count: int, seed_value := 3001, wheel_id := "blue") -> Dictionary:
+	if not allowed() or count < 1 or count > 100000 or Crystal.wheel(wheel_id).is_empty():
 		return {}
 	var trial = get_script().new(true)
 	trial.state = state.duplicate(true)
 	trial.state.last_spin = {}
 	trial.rng.seed = seed_value
-	var report := {"spins":0,"seed":seed_value,"prizes":{},"expected_percent":{},"observed_percent":{},
-		"energy_added":0,"chests":Crystal.empty_chests(),"double_grants":0}
-	for item: Dictionary in Crystal.prizes():
+	var report := {"spins":0,"seed":seed_value,"wheel":wheel_id,"prizes":{},"expected_percent":{},"observed_percent":{},
+		"energy_added":0,"chests":Crystal.empty_chests(),"money_chests":0,"double_grants":0}
+	for item: Dictionary in Crystal.categories(wheel_id):
 		report.prizes[item.id] = 0
-		report.expected_percent[item.id] = snappedf(Crystal.probability(item.id)*100.0,0.01)
+		report.expected_percent[item.id] = snappedf(Crystal.probability(wheel_id,item.id)*100.0,0.01)
 	for i in range(count):
-		trial.state.crystal_charge = Crystal.target(trial.state)
+		trial.state.wallet.magic_points = Crystal.cost(wheel_id)
 		trial.state.energy = 0
-		var receipt: Dictionary = trial.spin_wheel()
+		var receipt: Dictionary = trial.spin_wheel(-1,wheel_id)
 		if receipt.is_empty():
-			return {"error":trial.error}
-		# A second request for the same charge must be refused.
-		if not trial.spin_wheel().is_empty():
+			return {"error":trial.error if not trial.error.is_empty() else trial.last_refusal}
+		# A second request before the first is acknowledged must be refused.
+		trial.state.wallet.magic_points = Crystal.cost(wheel_id)
+		if not trial.spin_wheel(-1,wheel_id).is_empty():
 			report.double_grants += 1
 		trial.acknowledge_spin(int(receipt.id))
-		report.prizes[receipt.prize] += 1
+		report.prizes[receipt.category] += 1
 		report.spins += 1
-		if receipt.kind == "energy":
-			report.energy_added += int(receipt.amount)
-		else:
-			report.chests[receipt.chest] += int(receipt.amount)
+		match str(receipt.kind):
+			"energy": report.energy_added += int(receipt.credited)
+			"chest": report.chests[receipt.chest] += 1
+			"money_chest": report.money_chests += 1
 	for id: String in report.prizes:
 		report.observed_percent[id] = snappedf(100.0*report.prizes[id]/maxf(1.0,report.spins),0.01)
 	return report
@@ -247,7 +269,7 @@ func set_resource(key: String, value: int, additive := false) -> bool:
 		next.energy = clampi(value + (int(next.energy) if additive else 0),0,RULES.energy_max)
 		next.tick = int(Time.get_unix_time_from_system())
 	elif next.wallet.has(key):
-		next.wallet[key] = mini(1000000000,value + (int(next.wallet[key]) if additive else 0))
+		next.wallet[key] = mini(Crystal.magic_cap() if key == "magic_points" else 1000000000,value + (int(next.wallet[key]) if additive else 0))
 	else:
 		return false
 	return _commit(next)
@@ -558,6 +580,7 @@ func reset_part(part: String, confirmed: bool) -> bool:
 			next.debug_regen_off = false
 		"chests":
 			next.chests = Crystal.empty_chests()
+			next.money_chests = []
 		"cards":
 			next.cards = {}
 			next.chests_opened = 0
@@ -566,8 +589,10 @@ func reset_part(part: String, confirmed: bool) -> bool:
 		"crystal":
 			next.crystal_charge = 0
 			next.crystal_activations = 0
+			next.wallet.magic_points = 0
 			next.last_spin = {}
 			forced_prize = ""
+			forced_wheel = ""
 		"event":
 			next.event = {}
 			next.event_history = []
@@ -590,8 +615,9 @@ func spin_history_text() -> String:
 	var log: Array = state.get("debug_log",[])
 	for i in range(log.size() - 1,-1,-1):
 		var e: Dictionary = log[i]
-		if e.op == "spin":
-			lines.append("Rotire #%d · %s · energie %d · cufere %s" % [int(e.spin_id),Crystal.describe({"prize":e.prize}),int(e.energy),str(e.chests)])
+		if str(e.op).begins_with("spin"):
+			lines.append("Rotire #%d · %s · %s · MAGIE %d · energie %d · cufere %s" % [int(e.spin_id),str(e.op).trim_prefix("spin ").strip_edges(),str(e.prize),
+				int(e.get("magic",0)),int(e.energy),str(e.chests)])
 	return "\n".join(lines) if not lines.is_empty() else "Nicio rotire în istoricul acestui profil."
 
 func history_text() -> String:
@@ -599,8 +625,8 @@ func history_text() -> String:
 	var log: Array = state.get("debug_log",[])
 	for i in range(log.size() - 1,-1,-1):
 		var e: Dictionary = log[i]
-		lines.append("#%d %s · căsuța %d · energie %d · monede %d · cristal %d · cufere %s · puncte eveniment %d" % [int(e.seq),e.op,int(e.tile),
-			int(e.energy),int(e.coins),int(e.charge),str(e.chests),int(e.event_points)])
+		lines.append("#%d %s · căsuța %d · energie %d · monede %d · MAGIE %d · cufere %s · puncte eveniment %d" % [int(e.seq),e.op,int(e.tile),
+			int(e.energy),int(e.coins),int(e.get("magic",0)),str(e.chests),int(e.event_points)])
 	return "\n".join(lines) if not lines.is_empty() else "Nicio tranzacție înregistrată în acest profil."
 
 func typed(value: Variant) -> Variant:

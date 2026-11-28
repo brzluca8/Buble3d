@@ -37,3 +37,6 @@ Tabla definitivă (36 de căsuțe, 11 tipuri), multiplicator x1–x10, monede mi
 
 ## Etapa 4.5
 Clădiri cu niveluri 0–5 (Mina 0–3), costuri progresive, bonusuri pe nivel funcțional, Mina de Cristale cu cicluri de 24 h, avarii, reparații, „Ultima linie de apărare”, Moara cu bonus unic pe toată energia din premii, salvare v9, simulare economică. Detalii: [ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md](ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md).
+
+## Etapa 4.6
+Super Cristalul încărcat numai cu MAGIE (plafon 200), trei roți (Albastră 50, Verde 100, Mov 200) într-un singur popup, cinci cufere (bani, lemn, argint, aur, legendar), fundația datelor pentru albume, salvare v10. Detalii: [ETAPA_4_6_SUPER_CRISTAL_CUFERE.md](ETAPA_4_6_SUPER_CRISTAL_CUFERE.md).

@@ -530,9 +530,11 @@ func _sync_crystal() -> void:
 	if crystal_glow == null or game.state.is_empty():
 		return
 	var s: Dictionary = game.state
-	var charge := Crystal.charge(s)
+	# Etapa 4.6: MAGIC points (0..200) charge the crystal; its colour follows the tier.
+	var charge := Crystal.magic(s)
 	var ready := Crystal.is_ready(s)
-	crystal_glow.set_progress(float(charge)/Crystal.target(s),ready)
+	crystal_glow.set_tier(Color(Crystal.tier(s).color))
+	crystal_glow.set_progress(float(charge)/Crystal.magic_cap(),ready)
 	# Visual beats only: a pulse for every point of charge, a burst when the crystal becomes ready.
 	if last_charge >= 0 and polish:
 		if ready and not last_ready:
@@ -565,9 +567,12 @@ func open_crystal() -> void:
 	if selected_plot >= 0:
 		_deselect()
 	var s: Dictionary = game.state
+	wheel.set_state(Crystal.magic(s),int(s.get("shields",0)) >= game.ECONOMY.shield_capacity)
 	if not Crystal.is_ready(s):
-		message.text = "Super Cristal · %d/%d aruncări" % [Crystal.charge(s),Crystal.target(s)]
+		# Below 50 MAGIC the screen still opens: progress, wheels and odds, nothing to spin yet.
+		message.text = "Super Cristal · %d/%d MAGIE" % [Crystal.magic(s),Crystal.magic_cap()]
 		crystal_glow.burst()
+		wheel.open(0.0)
 		return
 	camera.manual_override = false
 	camera.frame_crystal(crystal_glow.crystal_center())
@@ -598,18 +603,19 @@ func open_crystal() -> void:
 		facets.play(origin))
 
 
-func _spin_wheel() -> void:
-	var receipt: Dictionary = game.spin_wheel()
+func _spin_wheel(wheel_id: String) -> void:
+	var receipt: Dictionary = game.spin_wheel(-1,wheel_id)
 	if receipt.is_empty():
-		wheel.refuse(game.error if not game.error.is_empty() else "Cristalul nu este încărcat.")
+		wheel.refuse(game.error if not game.error.is_empty() else (game.last_refusal if not game.last_refusal.is_empty() else "Roata nu poate fi deschisă."))
 		return
 	_sync_crystal()
+	_refresh()
 	wheel.play(receipt)
 
 
 func _wheel_later() -> void:
 	camera.return_home()
-	message.text = "Super Cristalul rămâne încărcat"
+	message.text = "Super Cristal · %d/%d MAGIE" % [Crystal.magic(game.state),Crystal.magic_cap()]
 	_refresh()
 
 
@@ -621,12 +627,17 @@ func _wheel_closed(receipt: Dictionary) -> void:
 	else:
 		message.text = "Ruleta Magică · " + Crystal.describe(receipt)
 	_refresh()
-	if receipt.get("kind") == "energy":
-		hud.fly_prize("energy",crystal_glow.crystal_center(),camera,int(game.state.energy),true,int(receipt.amount))
-	else:
-		hud.spark_at(camera,crystal_glow.crystal_center(),Color("#ffd04a"),"",true)
+	match str(receipt.get("kind","")):
+		"energy":
+			hud.fly_prize("energy",crystal_glow.crystal_center(),camera,int(game.state.energy),true,int(receipt.get("credited",receipt.amount)))
+		"build_points":
+			hud.fly_prize("build_points",crystal_glow.crystal_center(),camera,int(game.state.wallet.build_points),true,int(receipt.amount))
+		"shields":
+			hud.fly_prize("shields",crystal_glow.crystal_center(),camera,int(game.state.shields),true,maxi(1,int(receipt.amount)))
+		_:
+			hud.spark_at(camera,crystal_glow.crystal_center(),Color("#ffd04a"),"",true)
 	crystal_glow.burst()
-	if open_now and receipt.get("kind") == "chest":
+	if open_now and str(receipt.get("kind","")) in ["chest","money_chest"]:
 		_open_when_wheel_gone(str(receipt.chest))
 	elif not game.pending_open().is_empty():
 		_open_when_wheel_gone("")
@@ -744,10 +755,11 @@ func open_chest(kind: String) -> void:
 	if not game.pending_open().is_empty():
 		_recover_open()
 		return
-	var count := int(game.state.chests.get(kind,0))
+	var count: int = game.money_chest_count() if kind == "money" else int(game.state.chests.get(kind,0))
 	if count < 1:
 		message.text = "Nu ai cufere de acest tip"
 		return
+	chest_screen.next_money_coins = int(game.state.money_chests[0].coins) if kind == "money" else 0
 	chest_screen.open(kind,count)
 
 
@@ -762,7 +774,10 @@ func _open_chest_request(kind: String) -> void:
 
 func _chest_closed(receipt: Dictionary) -> void:
 	game.acknowledge_open(int(receipt.get("id",0)))
-	message.text = "Cufăr deschis · " + CardService.describe(receipt)
+	if str(receipt.get("chest","")) == "money":
+		message.text = "Cufăr de bani · +%d monede" % int(receipt.get("coins",0))
+	else:
+		message.text = "Cufăr deschis · " + CardService.describe(receipt)
 	_refresh()
 
 

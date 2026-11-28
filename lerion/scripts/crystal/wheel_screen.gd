@@ -1,7 +1,8 @@
 extends CanvasLayer
-## Magic Wheel screen shown above the kingdom. Presentation only: it asks for a spin through
+## Super Crystal screen (Etapa 4.6): MAGIC progress, the three wheels (Blue 50, Green 100, Purple 200),
+## costs, exact odds and the spin. Presentation only: it asks for a spin of the selected wheel through
 ## `spin_requested`, then animates the receipt it is given. It never decides or grants a prize.
-signal spin_requested
+signal spin_requested(wheel_id: String)
 signal closed(receipt: Dictionary)
 signal later_requested
 
@@ -12,6 +13,9 @@ const ResultArt := preload("res://scripts/crystal/result_art.gd")
 const ChestStage := preload("res://scripts/crystal/chest_stage.gd")
 const ENERGY := preload("res://assets/crystal/energy.svg")
 const CHEST := preload("res://assets/crystal/chest.svg")
+const HAMMER := preload("res://assets/crystal/hammer.svg")
+const SHIELD := preload("res://assets/board/tiles/shield.svg")
+const CRYSTAL := preload("res://assets/crystal/crystal.svg")
 const GOLD := Color("#ffd06a")
 const CREAM := Color("#fff3d6")
 const NAVY := Color("#0f2552")
@@ -64,6 +68,21 @@ var pointer_kick := 0.0
 var ray_age := 0.0
 var ray_power := 0.35
 var idle_drift := true
+## Etapa 4.6 state: selected wheel, MAGIC balance and shields as last given by the game.
+var selected := "blue"
+var magic_points := 0
+var shields_full := false
+var progress_box := HBoxContainer.new()
+var progress_label: Label
+var progress_bar := ProgressBar.new()
+var progress_gem := TextureRect.new()
+var selector := HBoxContainer.new()
+var wheel_buttons := {}
+var wheel_name: Label
+var swap_note: Label
+var odds_button: Button
+var odds_panel := PanelContainer.new()
+var odds_list := VBoxContainer.new()
 
 
 func setup(owner_hud: CanvasLayer, audio: Node) -> void:
@@ -81,7 +100,7 @@ func setup(owner_hud: CanvasLayer, audio: Node) -> void:
 	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rays.draw.connect(_draw_rays)
 	screen.add_child(rays)
-	title = hud._label("Ruleta Magică",46,GOLD)
+	title = hud._label("SUPER CRISTAL",44,GOLD)
 	title.add_theme_constant_override("outline_size",10)
 	title.add_theme_color_override("font_outline_color",Color("#1a2f66"))
 	screen.add_child(title)
@@ -96,26 +115,24 @@ func setup(owner_hud: CanvasLayer, audio: Node) -> void:
 	pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pointer.draw.connect(_draw_pointer)
 	screen.add_child(pointer)
-	odds.columns = 2
-	odds.add_theme_constant_override("h_separation",10)
-	odds.add_theme_constant_override("v_separation",6)
-	odds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The old two-column odds grid stays as an empty, hidden container (kept for compatibility).
+	odds.hide()
 	screen.add_child(odds)
-	for item: Dictionary in Crystal.prizes():
-		var chip: Label = hud._label("%s  ·  %s" % [item.label,_percent(Crystal.probability(item.id))],19,CREAM)
-		chip.add_theme_stylebox_override("normal",hud._style(Color(0.06,0.16,0.36,0.92),Color("#6f9ad8"),14))
-		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		odds.add_child(chip)
-	odds_note = hud._label("Mărimea fiecărei felii este egală cu șansa premiului.",17,Color("#a9c6e8"))
+	odds_note = hud._label("Mărimea fiecărei felii este egală cu șansa categoriei.",17,Color("#a9c6e8"))
 	odds_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.add_child(odds_note)
-	spin_button = hud._button("ÎNVÂRTE",_on_spin,true)
-	spin_button.accessibility_name = "Învârte Ruleta Magică"
+	_make_crystal_header()
+	spin_button = hud._button("DESCHIDE",_on_spin,true)
+	spin_button.accessibility_name = "Deschide roata selectată"
 	spin_button.custom_minimum_size.y = 84
 	spin_button.add_theme_font_size_override("font_size",34)
 	screen.add_child(spin_button)
-	later_button = hud._button("Mai târziu",_on_later)
+	later_button = hud._button("Închide",_on_later)
 	screen.add_child(later_button)
+	odds_button = hud._button("Premii și șanse",_toggle_odds)
+	odds_button.add_theme_font_size_override("font_size",19)
+	screen.add_child(odds_button)
+	_make_odds_panel()
 	_make_result()
 	fx = Fx.new()
 	screen.add_child(fx)
@@ -168,9 +185,156 @@ func _make_result() -> void:
 	result_panel.hide()
 
 
+## MAGIC progress, crystal tier, the three wheel buttons, the wheel name/cost and the substitution note.
+func _make_crystal_header() -> void:
+	progress_box.add_theme_constant_override("separation",12)
+	progress_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(progress_box)
+	progress_gem.texture = CRYSTAL
+	progress_gem.custom_minimum_size = Vector2(54,54)
+	progress_gem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	progress_gem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	progress_gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_box.add_child(progress_gem)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_box.add_child(col)
+	progress_label = hud._label("",21,CREAM)
+	progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	col.add_child(progress_label)
+	progress_bar.show_percentage = false
+	progress_bar.max_value = Crystal.magic_cap()
+	progress_bar.custom_minimum_size.y = 18
+	progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(progress_bar)
+	selector.add_theme_constant_override("separation",8)
+	screen.add_child(selector)
+	for item: Dictionary in Crystal.wheels():
+		var id: String = item.id
+		var choice: Button = hud._button("%s\n%d MAGIE" % [str(item.name).replace("Roata ",""),int(item.cost)],func() -> void: select_wheel(id))
+		choice.toggle_mode = true
+		choice.custom_minimum_size = Vector2(0,64)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice.add_theme_font_size_override("font_size",18)
+		choice.accessibility_name = "%s · %d MAGIE" % [item.name,int(item.cost)]
+		var tint := Color(item.colors.fill)
+		for mode in ["pressed","hover_pressed"]:
+			var lit: StyleBoxFlat = hud._style(tint.lightened(0.1),Color(item.colors.rim),18)
+			lit.set_border_width_all(4)
+			choice.add_theme_stylebox_override(mode,lit)
+		selector.add_child(choice)
+		wheel_buttons[id] = choice
+	wheel_name = hud._label("",26,GOLD)
+	wheel_name.add_theme_constant_override("outline_size",7)
+	wheel_name.add_theme_color_override("font_outline_color",Color("#0b1b3c"))
+	screen.add_child(wheel_name)
+	swap_note = hud._label("",17,Color("#bff2d6"))
+	swap_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	screen.add_child(swap_note)
+
+
+func _make_odds_panel() -> void:
+	odds_panel.add_theme_stylebox_override("panel",hud._style(Color(0.04,0.1,0.22,0.96),GOLD,22))
+	odds_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	screen.add_child(odds_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation",8)
+	odds_panel.add_child(col)
+	col.add_child(hud._label("Premii și șanse",26,GOLD))
+	odds_list.add_theme_constant_override("separation",6)
+	col.add_child(odds_list)
+	var close_odds: Button = hud._button("Înapoi la roată",_toggle_odds)
+	col.add_child(close_odds)
+	odds_panel.hide()
+
+
+func _toggle_odds() -> void:
+	odds_panel.visible = not odds_panel.visible
+	if odds_panel.visible:
+		_fill_odds()
+	_layout()
+	# The rows get their width in this layout; measure the panel again once they are wrapped.
+	_layout.call_deferred()
+
+
+## Exact chances from the configured weights: each category, then each value inside it.
+func _fill_odds() -> void:
+	for child in odds_list.get_children():
+		odds_list.remove_child(child)
+		child.queue_free()
+	for item: Dictionary in Crystal.categories(selected):
+		var line := "%s  ·  %s" % [item.label,_percent(Crystal.probability(selected,item.id))]
+		var parts := PackedStringArray()
+		for i in range(Crystal.options(item).size()):
+			var option: Dictionary = Crystal.options(item)[i]
+			var value := "%d monede" % int(option.coins) if option.has("coins") else str(int(option.amount))
+			if Crystal.options(item).size() > 1:
+				parts.append("%s: %s" % [value,_percent(Crystal.option_probability(selected,item.id,i))])
+		if not parts.is_empty():
+			line += "\n      " + "  ·  ".join(parts)
+		if item.kind == "shields" and item.has("when_full"):
+			line += "\n      Dacă scuturile sunt 3/3: %s" % str(item.when_full.label)
+		var row: Label = hud._label(line,18,CREAM)
+		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		odds_list.add_child(row)
+	var note: Label = hud._label("Rezultatul se alege și se salvează înainte de animație. Mărimea feliei = șansa categoriei. Multiplicatorul zarurilor nu se aplică; energia primește bonusul Morii o singură dată.",15,Color("#a9c6e8"))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	odds_list.add_child(note)
+
+
+## Balance and shields from the saved state; refreshes the tier, the buttons and the wheel.
+func set_state(points: int, full_shields: bool) -> void:
+	magic_points = points
+	shields_full = full_shields
+	var tier := Crystal.tier(points)
+	progress_label.text = "Puncte MAGIE: %d / %d  ·  %s" % [points,Crystal.magic_cap(),tier.name]
+	progress_bar.value = points
+	var fill: StyleBoxFlat = hud._style(Color(tier.color),Color(tier.color).lightened(0.4),9)
+	progress_bar.add_theme_stylebox_override("fill",fill)
+	progress_bar.add_theme_stylebox_override("background",hud._style(Color("#0c1f3a"),Color("#3f5f7a"),9))
+	progress_gem.modulate = Color(tier.color).lightened(0.25)
+	for id: String in wheel_buttons:
+		var choice: Button = wheel_buttons[id]
+		choice.modulate = Color.WHITE if points >= Crystal.cost(id) else Color(1,1,1,0.55)
+	_refresh_selection()
+
+
+## Manual choice. Locked wheels can be looked at (prizes, odds) but not opened.
+func select_wheel(id: String) -> void:
+	if Crystal.wheel(id).is_empty() or phase in [Phase.SPINNING,Phase.RESULT]:
+		_refresh_selection()
+		return
+	selected = id
+	wheel.configure(id)
+	_refresh_selection()
+	if odds_panel.visible:
+		_fill_odds()
+
+
+func _refresh_selection() -> void:
+	for id: String in wheel_buttons:
+		wheel_buttons[id].set_pressed_no_signal(id == selected)
+	var item := Crystal.wheel(selected)
+	wheel.shields_full = shields_full
+	wheel.queue_redraw()
+	wheel_name.text = "%s  ·  Cost %d MAGIE" % [str(item.name).to_upper(),int(item.cost)]
+	wheel_name.add_theme_color_override("font_color",Color(item.colors.rim))
+	var swap := Crystal.category(selected,"shields")
+	swap_note.visible = shields_full and not swap.is_empty() and swap.has("when_full")
+	swap_note.text = "Scuturile sunt pline (3/3): felia Scuturi dă %s." % str(swap.get("when_full",{}).get("label","")) if swap_note.visible else ""
+	var affordable := magic_points >= int(item.cost)
+	spin_button.text = "DESCHIDE · %d MAGIE" % int(item.cost) if affordable else "Ai %d / %d MAGIE" % [magic_points,int(item.cost)]
+	if phase == Phase.READY:
+		spin_button.disabled = not affordable
+	if visible:
+		_layout()
+
+
 static func _percent(value: float) -> String:
 	var whole := value*100.0
-	return ("%d%%" % roundi(whole)) if is_equal_approx(whole,roundf(whole)) else ("%.1f%%" % whole)
+	return (("%d%%" % roundi(whole)) if is_equal_approx(whole,roundf(whole)) else ("%.1f%%" % whole)).replace(".",",")
 
 
 func is_open() -> bool:
@@ -181,7 +345,16 @@ func is_open() -> bool:
 func open(delay := 0.45) -> void:
 	_reset()
 	phase = Phase.INTRO
-	subtitle.text = "Super Cristalul s-a încărcat!"
+	# Default choice: the most valuable wheel the player can open now (never forced: all stay selectable).
+	var ready_ids := PackedStringArray()
+	for item: Dictionary in Crystal.wheels():
+		if magic_points >= int(item.cost):
+			ready_ids.append(item.id)
+	if not ready_ids.is_empty() and not ready_ids.has(selected):
+		selected = ready_ids[-1]
+	wheel.configure(selected)
+	_refresh_selection()
+	subtitle.text = "Alege roata și apasă DESCHIDE." if not ready_ids.is_empty() else "Adună MAGIE pe căsuțele MAGIE pentru a deschide o roată."
 	visible = true
 	_layout()
 	screen.modulate.a = 0.0
@@ -192,7 +365,7 @@ func open(delay := 0.45) -> void:
 	show_tween.parallel().tween_property(wheel,"scale",Vector2.ONE,0.45 if not reduced else 0.01).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	show_tween.tween_callback(func() -> void:
 		phase = Phase.READY
-		spin_button.disabled = false
+		spin_button.disabled = magic_points < Crystal.cost(selected)
 		later_button.disabled = false)
 	set_process(true)
 
@@ -204,7 +377,11 @@ func show_recovered(confirmed: Dictionary) -> void:
 	visible = true
 	_layout()
 	screen.modulate.a = 1.0
-	var index := maxi(0,Crystal.prize_index(str(receipt.prize)))
+	# v1 receipts (old single wheel) are shown on the blue wheel without a slice; nothing is re-drawn.
+	selected = str(receipt.get("wheel","blue")) if not Crystal.wheel(str(receipt.get("wheel",""))).is_empty() else "blue"
+	wheel.configure(selected)
+	_refresh_selection()
+	var index := maxi(0,Crystal.category_index(selected,str(receipt.get("category",""))))
 	wheel.rotation = wheel.rotation_for(index,0.0,0,0.5)
 	subtitle.text = "Premiul a fost confirmat înainte de închidere."
 	_show_result(true)
@@ -229,11 +406,14 @@ func _reset() -> void:
 	spin_button.show()
 	spin_button.disabled = true
 	spin_button.mouse_filter = Control.MOUSE_FILTER_STOP
-	spin_button.text = "ÎNVÂRTE"
 	later_button.show()
 	later_button.disabled = true
-	odds.show()
 	odds_note.show()
+	odds_panel.hide()
+	odds_button.show()
+	selector.show()
+	progress_box.show()
+	wheel_name.show()
 	ray_power = 0.35
 	idle_drift = true
 	wheel.spinning = false
@@ -248,8 +428,9 @@ func _on_spin() -> void:
 		return
 	spin_button.disabled = true
 	later_button.disabled = true
+	odds_panel.hide()
 	hud.spark_screen(spin_button.get_global_rect().get_center(),GOLD)
-	spin_requested.emit()
+	spin_requested.emit(selected)
 
 
 func _on_later() -> void:
@@ -270,7 +451,12 @@ func play(confirmed: Dictionary) -> void:
 	spin_button.text = "Atinge pentru a grăbi"
 	spin_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wheel.spinning = true
-	var index := maxi(0,Crystal.prize_index(str(receipt.prize)))
+	if str(receipt.get("wheel","")) != wheel.wheel_id and not Crystal.wheel(str(receipt.get("wheel",""))).is_empty():
+		selected = str(receipt.wheel)
+		wheel.configure(selected)
+	selector.hide()
+	odds_button.hide()
+	var index := maxi(0,Crystal.category_index(selected,str(receipt.get("category",""))))
 	spin_from = wheel.rotation
 	spin_to = wheel.rotation_for(index,spin_from,5,randf())
 	last_slice = wheel.slice_under_pointer(spin_from)
@@ -286,7 +472,7 @@ func play(confirmed: Dictionary) -> void:
 func refuse(text: String) -> void:
 	subtitle.text = text
 	phase = Phase.READY
-	spin_button.disabled = false
+	spin_button.disabled = magic_points < Crystal.cost(selected)
 	later_button.disabled = false
 
 
@@ -350,40 +536,54 @@ func _show_result(recovered: bool) -> void:
 	phase = Phase.RESULT
 	var kind := str(receipt.get("kind","energy"))
 	var chest := str(receipt.get("chest",""))
-	var style := "energy" if kind == "energy" else chest
+	var style: String = {"energy":"energy","build_points":"build_points","shields":"shields","money_chest":"money"}.get(kind,chest)
+	var is_chest := kind in ["chest","money_chest"]
 	spin_button.hide()
 	later_button.hide()
 	odds.hide()
 	odds_note.hide()
-	result_title.text = "Premiu confirmat" if recovered else ("SUPER! Ai câștigat" if style == "gold" else "Ai câștigat!")
+	odds_button.hide()
+	odds_panel.hide()
+	selector.hide()
+	swap_note.hide()
+	var grand := style in ["gold","legendary"]
+	result_title.text = "Premiu confirmat" if recovered else ("LEGENDAR! Ai câștigat" if style == "legendary" else ("SUPER! Ai câștigat" if grand else "Ai câștigat!"))
 	result_detail.text = Crystal.describe(receipt)
-	if kind == "energy":
-		result_detail.text += "\nEnergia poate depăși 100. Regenerarea se reia sub 100."
-	else:
-		result_detail.text += "\n" + str(Crystal.config().chests.get(chest,{}).get("hint","")) + "\nCuferele se păstrează în Sac."
-	if kind == "energy":
-		result_icon.show()
-		result_stage.hide()
-		result_icon.show_texture(ENERGY,Color("#fff59a"))
-	else:
+	match kind:
+		"energy":
+			result_detail.text += "\nEnergia poate depăși 100. Regenerarea se reia sub 100."
+		"build_points":
+			result_detail.text += "\nPunctele au fost adăugate în Sac."
+		"shields":
+			result_detail.text += "\nToate scuturile satului sunt pline."
+		_:
+			result_detail.text += "\n" + Crystal.chest_hint(chest) + "\nCuferele se păstrează în Sac. Le deschizi când vrei."
+	if int(receipt.get("version",1)) >= 2 and not recovered:
+		result_detail.text += "\n−%d MAGIE · rămân %d" % [int(receipt.get("cost",0)),int(receipt.get("magic_after",0))]
+	if is_chest:
 		result_icon.show_chest(chest)
 		result_icon.hide()
 		result_stage.reduced = reduced
 		result_stage.show()
 		result_stage.show_kind(chest)
+	else:
+		result_icon.show()
+		result_stage.hide()
+		var icon: Texture2D = {"build_points":HAMMER,"shields":SHIELD}.get(kind,ENERGY)
+		result_icon.show_texture(icon,Color("#fff59a") if icon == ENERGY else Color.WHITE)
 	result_panel.show()
-	open_now_button.visible = kind == "chest" and not recovered
+	open_now_button.visible = is_chest and not recovered
 	open_now_button.disabled = false
 	_layout()
 	continue_button.disabled = false
 	if sounds:
-		sounds.play_event("win_energy" if kind == "energy" else "win_chest_" + chest)
+		sounds.play_event({"wood":"win_chest_wood","silver":"win_chest_silver","gold":"win_chest_gold","legendary":"win_chest_gold","money":"win_chest_wood"}.get(style,"win_energy"))
 	_pop_panel(style)
 	_animate_icon(style)
 	var origin := result_panel.position + Vector2(result_panel.size.x*0.5,result_panel.size.y*0.36)
 	fx.reduced = reduced
 	fx.play(origin,style)
-	if style == "gold" and not reduced:
+	if grand and not reduced:
 		flash.color.a = 0.8
 		var glow := create_tween()
 		glow.tween_property(flash,"color:a",0.0,0.6)
@@ -391,7 +591,7 @@ func _show_result(recovered: bool) -> void:
 		# The gold chest gets a second, wider burst and a short shake so it clearly outshines the rest.
 		var again := create_tween()
 		again.tween_interval(0.2)
-		again.tween_callback(func() -> void: fx.play(origin + Vector2(0,-60),"gold"))
+		again.tween_callback(func() -> void: fx.play(origin + Vector2(0,-60),style))
 		_shake(9.0)
 	elif style == "silver":
 		ray_power = 0.6
@@ -557,37 +757,58 @@ func _layout() -> void:
 	rays.position = Vector2.ZERO
 	rays.size = view
 	var available := hi.y - lo.y
-	var diameter := minf(width - 40.0,minf(620.0,available*0.5))
-	# Centre the title, wheel and odds in the space above the buttons.
-	var block := 124.0 + diameter + 18.0 + odds.get_combined_minimum_size().y + 40.0
-	var top_y := lo.y + maxf(0.0,(available - 96.0 - block)*0.45)
-	title.position = Vector2(left,top_y + 10)
-	title.size = Vector2(width,60)
-	subtitle.position = Vector2(left,top_y + 72)
-	subtitle.size = Vector2(width,34)
-	var wheel_top := top_y + 124
+	# Header: title, MAGIC progress, wheel choice, wheel name; footer: odds and the two buttons.
+	var header := 54.0 + 30.0 + 66.0 + 72.0 + 38.0
+	var footer := 62.0 + 92.0 + (44.0 if swap_note.visible else 0.0)
+	var diameter := clampf(minf(width - 60.0,available - header - footer - 40.0),220.0,560.0)
+	var top_y := lo.y + maxf(0.0,(available - header - footer - diameter - 30.0)*0.4)
+	title.position = Vector2(left,top_y)
+	title.size = Vector2(width,54)
+	subtitle.position = Vector2(left,top_y + 52)
+	subtitle.size = Vector2(width,28)
+	progress_box.position = Vector2(left + 12,top_y + 84)
+	progress_box.size = Vector2(width - 24,62)
+	selector.position = Vector2(left + 8,top_y + 154)
+	selector.size = Vector2(width - 16,64)
+	wheel_name.position = Vector2(left,top_y + 224)
+	wheel_name.size = Vector2(width,34)
+	var wheel_top := top_y + header + 8.0
 	wheel.size = Vector2.ONE*diameter
 	sheen.size = wheel.size
 	wheel.position = Vector2(left + (width - diameter)*0.5,wheel_top)
 	sheen.position = wheel.position
 	pointer.size = Vector2(80,80)
 	pointer.position = Vector2(left + width*0.5 - 40,wheel_top - 26)
-	var below := wheel_top + diameter + 18
-	odds.position = Vector2(left + 8,below)
-	odds.size = Vector2(width - 16,0)
-	odds.reset_size()
-	odds.size.x = width - 16
-	odds_note.position = Vector2(left,below + odds.get_combined_minimum_size().y + 6)
+	var below := wheel_top + diameter + 12
+	# Wrapped text needs its width before it is measured, or it reports a tall minimum.
+	swap_note.custom_minimum_size.x = width - 24
+	swap_note.position = Vector2(left + 12,below)
+	swap_note.size = Vector2(width - 24,0)
+	swap_note.reset_size()
+	var note_h := swap_note.get_combined_minimum_size().y + 4.0 if swap_note.visible else 0.0
+	odds_button.position = Vector2(left + width*0.5 - 150,below + note_h + 4)
+	odds_button.size = Vector2(300,56)
+	odds_note.position = Vector2(left,hi.y - 128)
 	odds_note.size = Vector2(width,0)
+	odds_note.visible = false
 	var buttons_y := hi.y - 84
 	later_button.size = Vector2(170,72)
 	later_button.position = Vector2(left,buttons_y + 6)
 	spin_button.position = Vector2(left + 182,buttons_y)
 	spin_button.size = Vector2(width - 182,84)
+	var odds_width := minf(width - 24,600.0)
+	odds_panel.custom_minimum_size.x = odds_width
+	odds_list.custom_minimum_size.x = odds_width - 40.0
+	for child in odds_list.get_children():
+		(child as Control).custom_minimum_size.x = odds_width - 40.0
+	odds_panel.size = Vector2(odds_width,0)
+	odds_panel.reset_size()
+	odds_panel.size.x = odds_width
+	odds_panel.position = Vector2(left + (width - odds_width)*0.5,clampf(wheel_top - 20.0,lo.y,maxf(lo.y,hi.y - odds_panel.size.y)))
 	var panel_width := minf(width - 40,520.0)
 	# Give the wrapped prize text a real width before measuring; otherwise its minimum height explodes.
 	result_detail.custom_minimum_size.x = panel_width - 48.0
 	result_panel.size = Vector2(panel_width,0)
 	result_panel.reset_size()
 	result_panel.size.x = panel_width
-	result_panel.position = Vector2(left + (width - panel_width)*0.5,wheel_top + diameter*0.5 - result_panel.get_combined_minimum_size().y*0.5)
+	result_panel.position = Vector2(left + (width - panel_width)*0.5,clampf(wheel_top + diameter*0.5 - result_panel.get_combined_minimum_size().y*0.5,lo.y,hi.y - result_panel.get_combined_minimum_size().y))

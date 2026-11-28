@@ -54,6 +54,8 @@ func prepare(game: RefCounted, origin: int, sum: int, energy := 40) -> void:
 	state.energy = energy
 	state.tick = int(Time.get_unix_time_from_system())
 	state.last_roll = {}
+	# Etapa 4.6: MAGIC is capped at 200; start each case from 0 so the full tile value is credited.
+	state.wallet.magic_points = 0
 	check(game._commit(state),"Creare poziție de test")
 	game.rng.seed = seed_for(sum)
 

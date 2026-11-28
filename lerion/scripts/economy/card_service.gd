@@ -6,8 +6,10 @@ extends RefCounted
 ## State: state.cards = {card_id: copies}, state.chests_opened, state.last_open = receipt or {}.
 ## Receipt: {id, chest, cards:[ids], new:[bool], counts:[copies after each card], presented}.
 const CONFIG := preload("res://CONFIG/cards.json")
-const CHEST_KINDS := ["wood","silver","gold"]
+const CHEST_KINDS := ["wood","silver","gold","legendary"]
 static var _index := {}
+## Tests only: replaces the catalog (for example to add very rare cards that the real catalog lacks).
+static var _override: Array = []
 
 
 static func data() -> Dictionary:
@@ -15,14 +17,27 @@ static func data() -> Dictionary:
 
 
 static func catalog() -> Array:
-	return CONFIG.data.cards
+	return _override if not _override.is_empty() else CONFIG.data.cards
+
+
+static func use_catalog(cards: Array) -> void:
+	_override = cards
+	_index.clear()
 
 
 static func card(id: String) -> Dictionary:
 	if _index.is_empty():
-		for item: Dictionary in CONFIG.data.cards:
+		for item: Dictionary in catalog():
 			_index[item.id] = item
 	return _index.get(id, {})
+
+
+## Position of a rarity in the configured order (0 = common ... 3 = very rare).
+static func rarity_rank(id: String) -> int:
+	for i in range(rarities().size()):
+		if rarities()[i].id == id:
+			return i
+	return -1
 
 
 static func rarities() -> Array:
@@ -86,15 +101,52 @@ static func draw_rarity(rng: RandomNumberGenerator, kind: String) -> String:
 
 ## Card ids for one chest. A forced rarity (tests only) replaces the weighted rarity draw.
 static func draw_contents(rng: RandomNumberGenerator, kind: String, forced_rarity := "") -> Array:
-	var ids := []
+	return draw_chest(rng, kind, forced_rarity).cards
+
+
+## Full draw of one chest: {cards: [ids], very_rare_roll: bool, very_rare_available: bool}.
+## Legendary chest (Etapa 4.6): ONE roll per chest for a very rare card (chance_percent), never one
+## roll per card; when the catalog has very rare cards and the roll succeeds, one slot holds one.
+## It also guarantees at least one card of `min_rarity` or better when such cards exist.
+## A rarity without cards falls back to the closest lower rarity that has cards.
+static func draw_chest(rng: RandomNumberGenerator, kind: String, forced_rarity := "") -> Dictionary:
+	var rules: Dictionary = CONFIG.data.chests[kind]
+	var wanted: Array = []
 	for slot in range(chest_size(kind)):
-		var wanted := forced_rarity if not rarity(forced_rarity).is_empty() else draw_rarity(rng, kind)
-		var pool := cards_of_rarity(wanted)
+		wanted.append(forced_rarity if not rarity(forced_rarity).is_empty() else draw_rarity(rng, kind))
+	var roll := false
+	var available := false
+	if rules.has("very_rare"):
+		var rare_rule: Dictionary = rules.very_rare
+		available = not cards_of_rarity(str(rare_rule.rarity)).is_empty()
+		roll = rng.randf()*100.0 < float(rare_rule.chance_percent)
+		if roll and available and forced_rarity.is_empty():
+			wanted[0] = str(rare_rule.rarity)
+	if rules.has("min_rarity") and forced_rarity.is_empty():
+		var floor_rank := rarity_rank(str(rules.min_rarity))
+		var best := -1
+		for id: String in wanted:
+			best = maxi(best, rarity_rank(id))
+		if best < floor_rank and not cards_of_rarity(str(rules.min_rarity)).is_empty():
+			wanted[wanted.size() - 1] = str(rules.min_rarity)
+	var ids := []
+	for id: String in wanted:
+		var pool := _pool_at_or_below(id)
 		ids.append(pool[rng.randi_range(0, pool.size() - 1)].id)
-	return ids
+	return {"cards": ids, "very_rare_roll": roll, "very_rare_available": available}
+
+
+static func _pool_at_or_below(rarity_id: String) -> Array:
+	for rank in range(rarity_rank(rarity_id), -1, -1):
+		var pool := cards_of_rarity(rarities()[rank].id)
+		if not pool.is_empty():
+			return pool
+	return catalog()
 
 
 static func empty_fields(s: Dictionary) -> void:
+	if not s.has("album"):
+		s.album = {"claimed": []}
 	if not s.has("cards"):
 		s.cards = {}
 	if not s.has("chests_opened"):
@@ -177,7 +229,7 @@ static func valid_fields(s: Dictionary, integer: Callable) -> bool:
 	var receipt: Dictionary = s.last_open
 	if receipt.is_empty():
 		return true
-	if not integer.call(receipt.get("id")) or receipt.get("chest") not in CHEST_KINDS or not receipt.get("presented") is bool:
+	if not integer.call(receipt.get("id")) or receipt.get("chest") not in CHEST_KINDS + ["money"] or not receipt.get("presented") is bool:
 		return false
 	var ids: Variant = receipt.get("cards")
 	if not ids is Array or not receipt.get("new") is Array or not receipt.get("counts") is Array:
@@ -188,3 +240,32 @@ static func valid_fields(s: Dictionary, integer: Callable) -> bool:
 		if not ids[i] is String or not receipt.new[i] is bool or not integer.call(receipt.counts[i]):
 			return false
 	return true
+
+
+
+# ---- Album data foundation (Etapa 4.6). The album screens come later; this is the data they need.
+
+## Visual tier of a rarity: silver (common), blue (rare), purple (epic), gold (very rare).
+static func rarity_visual(id: String) -> String:
+	return str(rarity(id).get("visual", "silver"))
+
+
+## Per set: owned (discovered) cards, total, duplicates, complete flag, the planned album layout and
+## reward. Duplicates are kept for future trading; nothing converts them into rare crystals.
+static func album(state: Dictionary) -> Array:
+	var sets := []
+	var claimed: Array = state.get("album", {}).get("claimed", [])
+	for col: Dictionary in collections():
+		var entries := []
+		var owned := 0
+		var spare := 0
+		for item: Dictionary in cards_in_collection(col.id):
+			var count := copies(state, item.id)
+			owned += int(count > 0)
+			spare += maxi(0, count - 1)
+			entries.append({"id": item.id, "rarity": item.rarity, "visual": rarity_visual(item.rarity), "copies": count, "discovered": count > 0})
+		var total := entries.size()
+		sets.append({"id": col.id, "name": col.name, "owned": owned, "total": total, "duplicates": spare,
+			"complete": total > 0 and owned == total, "claimed": claimed.has(col.id), "cards": entries,
+			"layout": col.get("album", {})})
+	return sets

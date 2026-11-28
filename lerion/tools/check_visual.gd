@@ -71,9 +71,10 @@ func static_checks() -> void:
 	for event in Audio.EVENTS:
 		check(str(Audio.EVENTS[event]) in ["click","toss","land","gem","coin","magic","upgrade"],"Fallback sonor valid pentru " + event)
 	check(Audio.EVENTS.size() >= 15,"Structură pregătită pentru sunete: %d evenimente" % Audio.EVENTS.size())
-	var wheel := {"energy_10":28,"energy_20":18,"energy_30":10,"chest_wood":24,"chest_silver":15,"chest_gold":5}
+	# Etapa 4.6: the three wheels (full checks in check_super_crystal.gd).
+	var wheel := {"money":20,"wood":10,"silver":25,"gold":10,"energy":20,"shields":15}
 	for id: String in wheel:
-		check(is_equal_approx(Crystal.probability(id),wheel[id]/100.0),"Ruleta neschimbată: " + id)
+		check(is_equal_approx(Crystal.probability("green",id),wheel[id]/100.0),"Roata Verde: " + id)
 
 
 const Loop := preload("res://scripts/board/loop_path.gd")
@@ -297,7 +298,8 @@ func panel_checks() -> void:
 	check(panel.visual_status.text.contains("ambient nu"),"Comutatorul din panou se reflectă")
 	map.polish.set_toggle("ambient",true)
 	# Roulette test with a forced prize goes through the normal DEBUG path.
-	check(profile.force_prize("chest_gold") and profile.charge_crystal(),"Premiu forțat pentru testul ruletei")
+	check(profile.force_prize("green","gold") and profile.charge_crystal("green"),"Premiu forțat pentru testul roții")
+	map.wheel.selected = "green"
 	map.open_crystal()
 	# Etapa 4.2: the crystal dive (gather, wave, facets) precedes the wheel by about one second.
 	var waited := 0.0
@@ -309,7 +311,7 @@ func panel_checks() -> void:
 	await create_timer(0.8).timeout
 	check(map.wheel.spin_power > 0.3 and map.wheel.ray_power > 0.5,"În timpul rotirii: lumina crește odată cu viteza")
 	await create_timer(3.6).timeout
-	check(map.wheel.phase == map.wheel.Phase.RESULT and map.wheel.wheel.win_index == Crystal.prize_index("chest_gold"),"La oprire: felia câștigătoare este evidențiată")
+	check(map.wheel.phase == map.wheel.Phase.RESULT and map.wheel.wheel.win_index == Crystal.category_index("green","gold"),"La oprire: felia câștigătoare este evidențiată")
 	check(map.wheel.result_icon.chest_kind == "gold" and map.wheel.result_panel.size.y < 700.0,"Cufăr de aur desenat în rezultat, panou cu dimensiune normală")
 	map.wheel._on_continue()
 	await create_timer(1.0).timeout

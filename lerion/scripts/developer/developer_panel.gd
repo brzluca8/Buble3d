@@ -531,55 +531,75 @@ func _energy(col: Node) -> void:
 		energy_report.text = JSON.stringify(map.game.energy_overflow_test(int(extra.value)),"  "))
 	energy_report = text_area(col,220)
 
+var wheel_menu: OptionButton
+
+## Etapa 4.6: MAGIC balance, the three wheels, forced prizes, shields, Mill, simulations, recovery.
 func _future(col: Node) -> void:
-	var rules: Dictionary = Crystal.config()
-	label(col,"Super Cristal · prima rotire la %d aruncări, următoarele la %d. Valorile afectează numai profilul DEBUG." % [int(rules.first_target),int(rules.later_target)])
+	label(col,"Super Cristal · MAGIE 0–%d. Roți: Albastră %d, Verde %d, Mov %d. Modificări REALE numai în profilul DEBUG." % [Crystal.magic_cap(),Crystal.cost("blue"),Crystal.cost("green"),Crystal.cost("purple")])
 	crystal_status = label(col,"")
-	label(col,"Setează încărcarea (maximum: pragul curent)")
-	var set_row := row(col)
-	charge_value = number(set_row,int(rules.later_target),0)
-	button(set_row,"Setează",func() -> void: result(map.game.set_crystal(int(charge_value.value),int(map.game.state.crystal_activations))))
-	button(col,"Încarcă instantaneu cristalul",func() -> void: result(map.game.charge_crystal()))
+	label(col,"Setează MAGIE")
 	var presets := row(col)
-	button(presets,"49/50",func() -> void: result(map.game.set_crystal(49,0)))
-	button(presets,"99/100",func() -> void: result(map.game.set_crystal(99,maxi(1,int(map.game.state.crystal_activations)))))
-	button(presets,"0 progres",func() -> void: result(map.game.set_crystal(0,int(map.game.state.crystal_activations))))
-	button(col,"Activare instantanee · încarcă și deschide ruleta",func() -> void:
+	var presets2 := row(col)
+	for value in [0,49,50,99,100,199,200]:
+		button(presets if value < 99 else presets2,str(value),func() -> void: result(map.game.set_magic(value),"MAGIE = %d." % value))
+	var set_row := row(col)
+	charge_value = number(set_row,Crystal.magic_cap(),0)
+	button(set_row,"Setează",func() -> void:
+		charge_value.apply()
+		result(map.game.set_magic(int(charge_value.value)),"MAGIE = %d." % int(charge_value.value)))
+	label(col,"Roata și premiul forțat pentru rotirea următoare")
+	wheel_menu = OptionButton.new()
+	for item: Dictionary in Crystal.wheels():
+		wheel_menu.add_item("%s · %d MAGIE" % [item.name,int(item.cost)])
+	wheel_menu.custom_minimum_size.y = 58
+	wheel_menu.add_theme_font_size_override("font_size",21)
+	col.add_child(wheel_menu)
+	future_prize = OptionButton.new()
+	future_prize.custom_minimum_size.y = 58
+	future_prize.add_theme_font_size_override("font_size",21)
+	col.add_child(future_prize)
+	wheel_menu.item_selected.connect(func(_index: int) -> void: _fill_future_prizes())
+	_fill_future_prizes()
+	button(col,"Aplică premiul forțat",func() -> void:
+		var wheel_id := _chosen_wheel()
+		var category: String = "" if future_prize.selected <= 0 else str(Crystal.categories(wheel_id)[future_prize.selected - 1].id)
+		confirm(map.game.force_prize(wheel_id,category),"Rotirea următoare a roții %s: %s." % [wheel_id,"aleatorie" if category.is_empty() else category]))
+	var opens := row(col)
+	button(opens,"Încarcă și deschide",func() -> void:
 		if map.game.busy or not map.game.pending_spin().is_empty():
 			return
-		if not map.game.charge_crystal():
+		if not map.game.charge_crystal(_chosen_wheel()):
 			result(false)
 			return
 		sync_map()
 		close_panel()
 		map.open_crystal())
-	button(col,"Deschide Ruleta Magică",func() -> void:
+	button(opens,"Deschide Super Cristalul",func() -> void:
 		if map.game.busy:
 			return
 		close_panel()
 		map.open_crystal())
-	label(col,"Forțează premiul următoarei rotiri")
-	future_prize = OptionButton.new()
-	future_prize.add_item("Aleatoriu (probabilități configurate)")
-	for item: Dictionary in Crystal.prizes():
-		future_prize.add_item("%s · %s%%" % [item.label,str(snappedf(Crystal.probability(item.id)*100.0,0.1))])
-	future_prize.custom_minimum_size.y = 58
-	future_prize.add_theme_font_size_override("font_size",21)
-	col.add_child(future_prize)
-	button(col,"Aplică premiul forțat",func() -> void:
-		var id: String = "" if future_prize.selected <= 0 else str(Crystal.prizes()[future_prize.selected-1].id)
-		var ok: bool = map.game.force_prize(id)
-		if not ok:
-			status.text = "Așteaptă oprirea."
-		elif id.is_empty():
-			status.text = "Rotiri aleatorii."
-		else:
-			status.text = "Premiu forțat: %s, pentru o singură rotire." % Crystal.describe({"prize":id}))
-	label(col,"Simulează rotiri pe o copie în memorie (aceeași tranzacție)")
+	label(col,"Scuturi și substituția Roții Verzi (scuturi 3/3 → 30 energie)")
+	var shields := row(col)
+	button(shields,"Scuturi 0/3",func() -> void: result(map.game.set_shields(0),"Scuturi 0/3."))
+	button(shields,"Scuturi 3/3",func() -> void: result(map.game.set_shields(map.game.ECONOMY.shield_capacity),"Scuturi 3/3."))
+	button(shields,"Forțează Scuturi (Verde)",func() -> void: confirm(map.game.force_prize("green","shields"),"Roata Verde va da Scuturi (sau 30 energie dacă sunt pline)."))
+	label(col,"Moara (bonus o singură dată la energia roților): setează nivelul, apoi forțează energie")
+	var mills := row(col)
+	for level in range(6):
+		button(mills,str(level),func() -> void: result(map.game.set_level(map.game.building_slot("right_top"),level),"Moara nivel %d: +%d%% energie din premii." % [level,map.game.ECONOMY.mill_percent(level)]))
+	button(col,"Forțează energie pe roata aleasă",func() -> void:
+		var wheel_id := _chosen_wheel()
+		for item: Dictionary in Crystal.categories(wheel_id):
+			if item.kind == "energy":
+				confirm(map.game.force_prize(wheel_id,str(item.id)),"Rotirea următoare: %s." % item.label)
+				return
+		confirm(false,"Roata aleasă nu are energie."))
+	label(col,"Simulează rotiri pe o copie în memorie (aceeași tranzacție, profilul neschimbat)")
 	var sims := row(col)
 	for count in [100,1000,10000]:
 		button(sims,str(count),func() -> void:
-			var report: Dictionary = map.game.simulate_spins(count)
+			var report: Dictionary = map.game.simulate_spins(count,3001,_chosen_wheel())
 			last_simulation = {"wheel":report}
 			sim_wheel.text = JSON.stringify(report,"  "))
 	sim_wheel = text_area(col,260)
@@ -588,25 +608,41 @@ func _future(col: Node) -> void:
 	label(col,"Istoric premii (ultimele rotiri din acest profil)")
 	spin_history_view = text_area(col,220)
 
+
+func _chosen_wheel() -> String:
+	return str(Crystal.wheels()[maxi(0,wheel_menu.selected)].id) if is_instance_valid(wheel_menu) else "blue"
+
+
+func _fill_future_prizes() -> void:
+	future_prize.clear()
+	future_prize.add_item("Aleatoriu (probabilități configurate)")
+	var wheel_id := _chosen_wheel()
+	for item: Dictionary in Crystal.categories(wheel_id):
+		future_prize.add_item("%s · %s%%" % [item.label,str(snappedf(Crystal.probability(wheel_id,item.id)*100.0,0.1))])
+
 func _chests(col: Node) -> void:
 	label(col,"Cufere și cărți · profilul DEBUG. Probabilitățile de câștigare a cuferelor la ruletă nu se modifică aici.")
 	chest_status = label(col,"")
 	card_status = label(col,"")
 	label(col,"Adaugă cufere")
-	for kind in ["wood","silver","gold"]:
+	for kind in ["wood","silver","gold","legendary"]:
 		var title: String = Crystal.chest_name(kind)
 		var line := row(col)
 		for count in [1,10,100]:
 			button(line,"+%d %s" % [count,title.replace("Cufăr de ","")],func() -> void: result(map.game.add_chests(kind,count)))
-	button(col,"Golește cuferele",func() -> void: result(map.game.set_chests(0,0,0)))
+	var money := row(col)
+	for coins in [500,1500,3500]:
+		button(money,"+Bani %d" % coins,func() -> void: result(map.game.add_money_chest(coins),"Cufăr de bani de %d monede adăugat." % coins))
+	button(col,"Golește cuferele de cărți",func() -> void: result(map.game.set_chests(0,0,0,0)))
 	label(col,"Deschide un cufăr real (cu animație). Adaugă unul dacă nu ai.")
 	var openers := row(col)
-	for kind in ["wood","silver","gold"]:
-		button(openers,{"wood":"Lemn","silver":"Argint","gold":"Aur"}[kind],func() -> void:
+	for kind in ["wood","silver","gold","legendary","money"]:
+		button(openers,{"wood":"Lemn","silver":"Argint","gold":"Aur","legendary":"Legendar","money":"Bani"}[kind],func() -> void:
 			if map.game.busy or not map.game.pending_open().is_empty():
 				status.text = "Așteaptă finalul operației."
 				return
-			if int(map.game.state.chests[kind]) < 1 and not map.game.add_chests(kind,1):
+			var have: int = map.game.money_chest_count() if kind == "money" else int(map.game.state.chests[kind])
+			if have < 1 and not (map.game.add_money_chest(1000) if kind == "money" else map.game.add_chests(kind,1)):
 				result(false)
 				return
 			close_panel()
@@ -626,7 +662,7 @@ func _chests(col: Node) -> void:
 		status.text = ("Raritate forțată: %s." % id if not id.is_empty() else "Rarități aleatorii.") if ok else "Așteaptă oprirea.")
 	label(col,"Simulare izolată: deschide 10 / 100 / 1.000 de cufere pe o copie în memorie (profilul rămâne neschimbat)")
 	sim_kind = OptionButton.new()
-	for title in ["Cufere de lemn","Cufere de argint","Cufere de aur"]:
+	for title in ["Cufere de lemn","Cufere de argint","Cufere de aur","Cufere legendare"]:
 		sim_kind.add_item(title)
 	sim_kind.custom_minimum_size.y = 58
 	sim_kind.add_theme_font_size_override("font_size",21)
@@ -634,7 +670,7 @@ func _chests(col: Node) -> void:
 	var sims := row(col)
 	for count in [10,100,1000]:
 		button(sims,str(count),func() -> void:
-			var kind: String = ["wood","silver","gold"][sim_kind.selected]
+			var kind: String = ["wood","silver","gold","legendary"][sim_kind.selected]
 			var forced: String = "" if rarity_menu.selected <= 0 else str(Cards.rarities()[rarity_menu.selected-1].id)
 			var report: Dictionary = map.game.simulate_chests(kind,count,4101,forced)
 			last_simulation = {"chests":report}
@@ -704,11 +740,11 @@ func test_recovery() -> void:
 	if map.game.busy or map.wheel_open() or simulation != null:
 		status.text = "Așteaptă finalul operației."
 		return
-	if not Crystal.is_ready(map.game.state) and not map.game.charge_crystal():
-		status.text = "Cristalul nu a putut fi încărcat."
+	if not map.game.charge_crystal("blue"):
+		status.text = "MAGIE nu a putut fi setată."
 		return
 	var before: Dictionary = map.game.state.duplicate(true)
-	var receipt: Dictionary = map.game.spin_wheel()
+	var receipt: Dictionary = map.game.spin_wheel(-1,"blue")
 	if receipt.is_empty():
 		status.text = map.game.error if not map.game.error.is_empty() else "Rotire refuzată."
 		return
@@ -800,9 +836,10 @@ func _visual(col: Node) -> void:
 	col.add_child(tiers)
 	label(col,"Ruletă Magică")
 	visual_prize = OptionButton.new()
-	visual_prize.add_item("Premiu aleatoriu")
-	for item: Dictionary in Crystal.prizes():
-		visual_prize.add_item(str(item.label))
+	visual_prize.add_item("Roata Albastră · premiu aleatoriu")
+	for wheel_item: Dictionary in Crystal.wheels():
+		for item: Dictionary in wheel_item.categories:
+			visual_prize.add_item("%s · %s" % [str(wheel_item.name).replace("Roata ",""),item.label])
 	visual_prize.custom_minimum_size.y = 58
 	visual_prize.add_theme_font_size_override("font_size",21)
 	col.add_child(visual_prize)
@@ -810,10 +847,15 @@ func _visual(col: Node) -> void:
 		if map.game.busy or not map.game.pending_spin().is_empty() or map.chest_screen.is_open():
 			status.text = "Așteaptă finalul operației."
 			return
-		var id: String = "" if visual_prize.selected <= 0 else str(Crystal.prizes()[visual_prize.selected - 1].id)
-		if not map.game.force_prize(id) or not map.game.charge_crystal():
+		var pairs := [["blue",""]]
+		for wheel_item: Dictionary in Crystal.wheels():
+			for item: Dictionary in wheel_item.categories:
+				pairs.append([str(wheel_item.id),str(item.id)])
+		var pick: Array = pairs[maxi(0,visual_prize.selected)]
+		if not map.game.force_prize(pick[0],pick[1]) or not map.game.charge_crystal(pick[0]):
 			result(false)
 			return
+		map.wheel.selected = pick[0]
 		sync_map()
 		close_panel()
 		map.open_crystal())
@@ -1074,10 +1116,11 @@ func start_simulation(count: int) -> void:
 func refresh_data() -> void:
 	if active and is_instance_valid(crystal_status):
 		var s: Dictionary = map.game.state
-		crystal_status.text = "Încărcare %d/%d · rotiri %d · %s" % [Crystal.charge(s),Crystal.target(s),int(s.crystal_activations),"GATA" if Crystal.is_ready(s) else "în încărcare"]
+		crystal_status.text = "MAGIE %d/%d · prag %s · roți disponibile: %s · rotiri %d · scuturi %d · Moara +%d%%" % [Crystal.magic(s),Crystal.magic_cap(),
+			Crystal.tier(s).name,", ".join(Crystal.available(s)) if Crystal.is_ready(s) else "niciuna",int(s.crystal_activations),int(s.get("shields",0)),map.game.mill_percent()]
 		if not s.last_spin.is_empty():
 			crystal_status.text += "\nUltima rotire #%d · %s · %s" % [int(s.last_spin.id),Crystal.describe(s.last_spin),"afișată" if s.last_spin.presented else "neafișată"]
-		chest_status.text = "Lemn %d · Argint %d · Aur %d" % [int(s.chests.wood),int(s.chests.silver),int(s.chests.gold)]
+		chest_status.text = "Lemn %d · Argint %d · Aur %d · Legendar %d · Bani %d" % [int(s.chests.wood),int(s.chests.silver),int(s.chests.gold),int(s.chests.get("legendary",0)),map.game.money_chest_count()]
 		if not recovery_probe.is_empty():
 			var probe: Dictionary = recovery_probe
 			chest_status.text += "\nTest recuperare #%d · energie înainte %d, acum %d · cufere înainte %s" % [int(probe.receipt.id),int(probe.energy_before),int(s.energy),str(probe.chests_before)]
@@ -1092,7 +1135,7 @@ func refresh_data() -> void:
 				int(card_probe.copies_before),copies_now,Cards.chest_size("silver"),int(card_probe.chests_before.silver),int(map.game.state.chests.silver)]
 	if active and is_instance_valid(energy_status):
 		_refresh_live()
-		charge_value.value = Crystal.charge(map.game.state)
+		charge_value.value = Crystal.magic(map.game.state)
 		spin_history_view.text = map.game.spin_history_text()
 		history_view.text = map.game.history_text()
 	if active and is_instance_valid(diagnostic):

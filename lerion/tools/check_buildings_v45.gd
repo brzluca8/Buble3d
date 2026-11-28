@@ -184,6 +184,8 @@ func tile_bonuses() -> void:
 			var before: Dictionary = g.state.duplicate(true)
 			var built := land(g,0,2,m)
 			check(built.landing.amount == workshop[level]*m and g.state.wallet.build_points == before.wallet.build_points + workshop[level]*m,"Atelier %d x%d = %d" % [level,m,workshop[level]*m])
+			# Etapa 4.6: MAGIC is capped at 200; start from 0 so the full value is credited.
+			g.state.wallet.magic_points = 0
 			before = g.state.duplicate(true)
 			var magic := land(g,0,5,m)
 			check(magic.landing.amount == lab[level]*m and g.state.wallet.magic_points == before.wallet.magic_points + lab[level]*m and g.state.wallet.fragments == before.wallet.fragments,"Laborator %d x%d = %d, fără cristale rare" % [level,m,lab[level]*m])
@@ -195,6 +197,7 @@ func tile_bonuses() -> void:
 	g.state.damage[WORKSHOP] = 1
 	check(land(g,0,2,1).landing.amount == 13,"Atelier 5 cu o avarie: +13 (nivel funcțional 4)")
 	g.state.levels[LAB] = 5
+	g.state.wallet.magic_points = 0
 	check(land(g,0,5,5).landing.amount == 100,"Exemplu: Laborator 5, x5 = 100 MAGIE")
 	g.state.energy = 0
 	g._commit(g.state.duplicate(true))
@@ -229,17 +232,12 @@ func inn_and_mill() -> void:
 	g.state.damage[MILL] = 2
 	check(land(g,26,32,1).landing.amount == Energy.with_bonus(3,15),"Moara avariată: bonusul scade la +15%")
 	g.state.damage[MILL] = 0
-	# Magic Wheel energy prize with the Mill, exactly once.
-	g.state.crystal_charge = Crystal.target(g.state)
+	# Wheel energy prize with the Mill, exactly once (Etapa 4.6: Blue wheel, energy 30).
+	g.state.wallet.magic_points = 50
 	g.state.energy = 0
 	g.state.last_spin = {}
-	var energy_prize := ""
-	for item: Dictionary in Crystal.prizes():
-		if item.kind == "energy":
-			energy_prize = item.id
-			break
-	var spin := Crystal.spin(g.state,energy_prize,g.mill_percent())
-	var base := int(Crystal.prize(energy_prize).amount)
+	var spin := Crystal.spin(g.state,"blue",{"category":"energy","option":2},g.mill_percent())
+	var base := 30
 	check(spin.amount == Energy.with_bonus(base,25) and g.state.energy == Energy.with_bonus(base,25) and spin.base_amount == base,"Ruleta: energie %d → %d cu Moara 5" % [base,spin.amount])
 	# Event energy: the Mill bonus once (the old event-only table is gone).
 	g.busy = false
@@ -402,7 +400,7 @@ func compatibility() -> void:
 	g._commit(old)
 	var files := hashes(g)
 	var loaded := Save.new(g.save_prefix.trim_suffix("_board_v3"),T)
-	check(loaded.error.is_empty() and loaded.state.version == 9,"v7 → v9 se încarcă")
+	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"v7 → versiunea curentă se încarcă")
 	check(loaded.state.levels == old.levels and loaded.state.energy == 88 and loaded.state.board_position_index == 22,"Niveluri, energie, poziție păstrate")
 	for key in old.wallet:
 		check(loaded.state.wallet[key] == old.wallet[key],"Resursa %s păstrată" % key)
@@ -420,7 +418,7 @@ func compatibility() -> void:
 	eight.wallet.magic_points = 40
 	v8._commit(eight)
 	var up := Save.new(v8.save_prefix.trim_suffix("_board_v3"),T)
-	check(up.error.is_empty() and up.state.version == 9 and up.state.levels == eight.levels and up.state.shields == 2 and up.state.wallet.magic_points == 40 and up.state.damage == [0,0,0,0,0,0],"v8 → v9 fără pierderi")
+	check(up.error.is_empty() and up.state.version == Save.VERSION and up.state.levels == eight.levels and up.state.shields == 2 and up.state.wallet.magic_points == 40 and up.state.damage == [0,0,0,0,0,0],"v8 → v9 fără pierderi")
 	# Alternate copies: a broken newest copy falls back to the previous one.
 	rich(up)
 	up.upgrade(MARKET,3)

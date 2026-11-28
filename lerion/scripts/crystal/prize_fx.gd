@@ -6,6 +6,10 @@ const STYLES := {
 	"wood": {"count":26,"colors":[Color("#c98a4b"),Color("#8f5a2c"),Color("#9be07a")],"gravity":620.0,"speed":[200.0,460.0],"life":1.2,"shape":"chip"},
 	"silver": {"count":38,"colors":[Color("#ffffff"),Color("#d6e6f5"),Color("#9fd2ff")],"gravity":90.0,"speed":[160.0,420.0],"life":1.4,"shape":"star"},
 	"gold": {"count":68,"colors":[Color("#ffd04a"),Color("#ffb52e"),Color("#fff1a8"),Color("#ff8fd0")],"gravity":420.0,"speed":[260.0,720.0],"life":1.9,"shape":"confetti"},
+	"legendary": {"count":74,"colors":[Color("#d7a8ff"),Color("#ffe7a3"),Color("#ff8fd0"),Color("#9ff3ff")],"gravity":320.0,"speed":[260.0,720.0],"life":2.0,"shape":"confetti"},
+	"money": {"count":30,"colors":[Color("#ffd35a"),Color("#f2b33a"),Color("#fff1a8")],"gravity":620.0,"speed":[200.0,480.0],"life":1.3,"shape":"chip"},
+	"build_points": {"count":26,"colors":[Color("#ffb487"),Color("#fff3d6"),Color("#e5a25a")],"gravity":520.0,"speed":[200.0,460.0],"life":1.2,"shape":"chip"},
+	"shields": {"count":30,"colors":[Color("#9fc8ff"),Color("#ffffff"),Color("#4f8fe8")],"gravity":90.0,"speed":[160.0,420.0],"life":1.3,"shape":"star"},
 }
 var pos := PackedVector2Array()
 var vel := PackedVector2Array()

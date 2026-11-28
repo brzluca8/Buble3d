@@ -180,7 +180,12 @@ func _make_debug(col: VBoxContainer) -> void:
 	var chest_row := HBoxContainer.new()
 	chest_row.add_theme_constant_override("separation",8)
 	col.add_child(chest_row)
-	for kind in Cards.CHEST_KINDS:
+	var second_row := HBoxContainer.new()
+	second_row.add_theme_constant_override("separation",8)
+	col.add_child(second_row)
+	for kind in Cards.CHEST_KINDS + ["money"]:
+		if kind in ["legendary","money"]:
+			chest_row = second_row
 		var opener := _button("",func() -> void:
 			overlay.hide()
 			open_chest_requested.emit(kind))
@@ -324,12 +329,14 @@ func refresh(game: RefCounted, slot: int) -> void:
 	inventory.text = inventory.text.replace("Ciocane","Puncte de construcție")
 	inventory.text += "\nJetoane locale   %d" % game.state.wallet.quest_tokens
 	var chests: Dictionary = game.state.get("chests",{})
-	inventory.text += "\nCufere   lemn %d · argint %d · aur %d" % [int(chests.get("wood",0)),int(chests.get("silver",0)),int(chests.get("gold",0))]
+	var money: Array = game.state.get("money_chests",[])
+	inventory.text += "\nCufere   lemn %d · argint %d · aur %d · legendar %d · bani %d" % [int(chests.get("wood",0)),int(chests.get("silver",0)),int(chests.get("gold",0)),int(chests.get("legendary",0)),money.size()]
+	inventory.text += "\nPuncte MAGIE   %d/%d" % [int(game.state.wallet.get("magic_points",0)),Crystal.magic_cap()]
 	inventory.text += "\nCărți   %d/%d unice · %d exemplare" % [Cards.unique_owned(game.state),Cards.catalog().size(),Cards.total_copies(game.state)]
 	for kind: String in chest_buttons:
-		var have := int(chests.get(kind,0))
+		var have := money.size() if kind == "money" else int(chests.get(kind,0))
 		var opener: Button = chest_buttons[kind]
-		opener.text = "%s ×%d" % [{"wood":"Lemn","silver":"Argint","gold":"Aur"}[kind],have]
+		opener.text = "%s ×%d" % [{"wood":"Lemn","silver":"Argint","gold":"Aur","legendary":"Legendar","money":"Bani"}[kind],have]
 		opener.disabled = have < 1 or game.busy
 	if slot < 0:
 		return
@@ -1031,20 +1038,24 @@ func _layout() -> void:
 
 
 func _refresh_crystal(s: Dictionary) -> void:
-	var ready := Crystal.is_ready(s)
-	var text := "Super Cristal gata!" if ready else "Super Cristal  %d/%d" % [Crystal.charge(s),Crystal.target(s)]
-	# Etapa 4.4: MAGIC points are saved and shown here; they power the Super Crystal from Etapa 4.6.
-	text += "  ·  ✦ %d magie" % int(shown.get("magic_points",0))
+	# Etapa 4.6: MAGIC (0..200, masked until landing like every gain) charges the crystal; a wheel
+	# can be opened from 50. The chip colour follows the crystal tier.
+	var points := int(shown.get("magic_points",Crystal.magic(s)))
+	var ready := points >= Crystal.cost("blue")
+	var text := "Super Cristal  ·  ✦ %d/%d MAGIE" % [points,Crystal.magic_cap()]
+	if ready:
+		text += "  ·  DESCHIDE"
 	if crystal_chip.text == text:
 		return
 	crystal_chip.text = text
 	crystal_chip.reset_size()
-	var fill := Color("#ffcf5a") if ready else Color("#1e424d")
-	var style := _style(fill,Color("#fff1b0") if ready else Color("#7fd8e6"),20)
+	var tier_tint := Color(Crystal.tier(points).color)
+	var fill := tier_tint.darkened(0.15) if ready else Color("#1e424d")
+	var style := _style(fill,tier_tint.lightened(0.5) if ready else Color("#7fd8e6"),20)
 	for mode in ["normal","hover","pressed"]:
 		crystal_chip.add_theme_stylebox_override(mode,style)
 	for mode in ["font_color","font_hover_color","font_pressed_color"]:
-		crystal_chip.add_theme_color_override(mode,Color("#3b2d34") if ready else CREAM)
+		crystal_chip.add_theme_color_override(mode,Color.WHITE if ready else CREAM)
 	if chip_tween:
 		chip_tween.kill()
 	crystal_chip.scale = Vector2.ONE

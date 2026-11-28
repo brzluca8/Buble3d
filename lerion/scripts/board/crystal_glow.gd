@@ -24,6 +24,8 @@ var invite_ring := MeshInstance3D.new()
 var invite_material := StandardMaterial3D.new()
 var spin_speed := 0.0
 var center := Vector3(0,1.48,0)
+## Etapa 4.6: MAGIC tier colour (dim, blue, green, purple), used for the gem, halo and motes.
+var tier_color := Color("#7fe8ff")
 
 
 func setup(crystal: MeshInstance3D, glow_light: OmniLight3D) -> void:
@@ -120,6 +122,11 @@ func set_progress(value: float, ready: bool) -> void:
 	_apply(0.0)
 
 
+func set_tier(color: Color) -> void:
+	tier_color = color
+	_apply(0.0)
+
+
 func configure(quality: int, fewer: bool) -> void:
 	tier = quality
 	reduced = fewer
@@ -154,14 +161,14 @@ func _apply(_step: float) -> void:
 		return
 	var beat := 0.5 + 0.5*sin(age*(4.2 if charged else 2.0))
 	if jewel:
-		jewel.emission = Color("#19566d").lerp(Color("#7fe8ff"),fraction*0.6 + (0.4*beat if charged else 0.0))
+		jewel.emission = Color("#19566d").lerp(tier_color,fraction*0.6 + (0.4*beat if charged else 0.0))
 		jewel.emission_energy_multiplier = 0.28 + 0.75*fraction + (0.9 + 0.7*beat if charged else 0.12*beat*fraction) + 1.6*pulse
 	pulse = maxf(0.0,pulse - maxf(_step,1.0/30.0)*2.6)
 	# Etapa 4.3: a faint, slow breath even when empty, so the heart of the kingdom never looks dead.
 	var idle := 0.0 if reduced else 0.07*(0.5 + 0.5*sin(age*1.1))
 	var glow := idle + fraction*0.26 + (0.26 + 0.16*beat if charged else 0.0) + 0.5*pulse
 	halo.visible = glow > 0.03
-	halo_material.albedo_color = Color(0.55,0.88,1.0,glow).lerp(Color(1.0,0.86,0.45,glow),0.35 if charged else 0.0)
+	halo_material.albedo_color = Color(tier_color,glow).lerp(Color(1.0,0.86,0.45,glow),0.2 if charged else 0.0)
 	halo.scale = Vector3.ONE*(0.75 + 0.35*fraction + (0.12*beat if charged else 0.0) + 0.35*pulse)
 	var show_motes := charged and not reduced
 	mote_batch.visible = show_motes

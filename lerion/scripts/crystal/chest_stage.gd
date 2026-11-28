@@ -9,11 +9,13 @@ extends SubViewportContainer
 signal beat(index: int)
 signal opened
 const MODELS := {"wood": preload("res://assets/board/chest_wood.glb"), "silver": preload("res://assets/board/chest_silver.glb"),
-	"gold": preload("res://assets/board/chest_gold.glb")}
+	"gold": preload("res://assets/board/chest_gold.glb"), "legendary": preload("res://assets/board/chest_legendary.glb"),
+	"money": preload("res://assets/board/chest_money.glb")}
 const Polish := preload("res://scripts/board/polish.gd")
 const HINGE := Vector3(0,0.6,-0.43)
-const ANTICIPATION := {"wood": 0.35, "silver": 0.75, "gold": 1.35}
-const LIGHT_COLOR := {"wood": Color(1.0,0.78,0.45), "silver": Color(0.6,0.95,1.0), "gold": Color(1.0,0.86,0.4)}
+const ANTICIPATION := {"wood": 0.35, "silver": 0.75, "gold": 1.35, "legendary": 1.35, "money": 0.35}
+const LIGHT_COLOR := {"wood": Color(1.0,0.78,0.45), "silver": Color(0.6,0.95,1.0), "gold": Color(1.0,0.86,0.4),
+	"legendary": Color(0.85,0.6,1.0), "money": Color(1.0,0.86,0.4)}
 
 var kind := "wood"
 var viewport := SubViewport.new()
@@ -116,10 +118,10 @@ func show_kind(chest_kind: String) -> void:
 	pivot.add_child(model)
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
-	paint.roughness = 0.62 if kind == "wood" else 0.32
-	paint.metallic_specular = 0.35 if kind == "wood" else 0.85
+	paint.roughness = 0.62 if kind in ["wood","money"] else 0.32
+	paint.metallic_specular = 0.35 if kind in ["wood","money"] else 0.85
 	paint.rim_enabled = true
-	paint.rim = 0.35 if kind == "wood" else 0.6
+	paint.rim = 0.35 if kind in ["wood","money"] else 0.6
 	paint.rim_tint = 0.4
 	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		part.material_override = paint
@@ -158,7 +160,7 @@ func play_open() -> float:
 		tween.tween_callback(func() -> void: opened.emit())
 		return 0.12
 	match kind:
-		"wood":
+		"wood", "money":
 			tween.tween_method(func(t: float) -> void: shake = 0.25*sin(PI*t); hop = -0.06*sin(PI*t),0.0,1.0,0.35)
 			tween.tween_callback(func() -> void: beat.emit(0))
 			tween.tween_method(func(t: float) -> void: hop = 0.35*sin(PI*t),0.0,1.0,0.3).set_trans(Tween.TRANS_SINE)
@@ -241,6 +243,13 @@ func burst() -> void:
 		"wood":
 			_spark(Vector3(0,0.9,0),Color("#e0a050"),10,2.2)
 			_spark(Vector3(0,0.7,0.2),Color("#fff1c0"),6,1.2)
+		"money":
+			_spark(Vector3(0,0.9,0),Color("#ffd35a"),12,2.2)
+			_coin_shower()
+		"legendary":
+			_spark(Vector3(0,1.1,0),Color("#d7a8ff"),24,3.0)
+			_spark(Vector3(0,1.4,0),Color("#ffe7a3"),16,2.2)
+			_coin_shower()
 		"silver":
 			_spark(Vector3(0,1.0,0),Color("#9fe9ff"),16,2.4)
 			_spark(Vector3(0,1.2,0),Color("#ffffff"),10,1.6)
@@ -305,7 +314,7 @@ func _apply() -> void:
 	beam_material.albedo_color = Color(tint,(0.22 if kind != "gold" else 0.42)*glow)
 	beam.scale = Vector3(1.0 + 0.1*sin(age*8.0),1.0,1.0 + 0.1*sin(age*8.0))*(1.0 if kind == "gold" else 0.7)
 	var breath := 0.5 + 0.5*sin(age*2.0)
-	var idle_glow: float = {"wood": 0.0, "silver": 0.18, "gold": 0.32}[kind]*(0.6 + 0.4*breath)
+	var idle_glow: float = {"wood": 0.0, "silver": 0.18, "gold": 0.32, "legendary": 0.42, "money": 0.08}.get(kind,0.0)*(0.6 + 0.4*breath)
 	halo_material.albedo_color = Color(tint,idle_glow + 0.45*glow)
 	halo.scale = Vector3.ONE*(1.0 + 0.3*glow)
 	if inner:
