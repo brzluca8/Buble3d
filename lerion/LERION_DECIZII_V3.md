@@ -11,7 +11,7 @@
 - Castel cu acoperiș albastru existent în spate; cristal/fântână centrale permanente.
 - ȘASE platforme de clădiri, distanțate mai mult pentru a încăpea drumul; trei în stânga, trei în dreapta.
 - CLĂDIRI: stânga sus Mina; dreapta sus Moara; stânga mijloc Atelier Pongo; dreapta mijloc Laborator Pufi; stânga jos Piața; dreapta jos Hanul.
-- Personaje: Lerik=râs aventurier biped cu ochelari de aviator, eșarfă și vestă (fără rucsac din Etapa 4.7.1A); Pongo=constructor verde (niciodată Bubu); Pufi=dragon mov simpatic.
+- Personaje: Lerik=râs aventurier biped cu ochelari/rucsac; Pongo=constructor verde (niciodată Bubu); Pufi=dragon mov simpatic.
 - Buget discutat 500–1.000 € total de dezvoltare + promovare; fără asset-uri plătite sau cloud cu costuri implicite fără aprobare.
 
 ## Bucla de joc V3
@@ -31,4 +31,3 @@
 - Clădiri: niveluri 0–5, Mina de Cristale 0–3; costuri 1.000/10 → 30.000/100; bonusuri pe nivel funcțional; avarii (max 2), reparații (25%, Mina 100%), „Ultima linie de apărare”; Mina cu cicluri manuale de 24 h; Moara +0…25% pe toată energia din premii: `docs/ETAPA_4_5_CLADIRI_ECONOMIE_MINA.md`.
 - Super Cristalul cu MAGIE (plafon 200), trei roți alese manual (50 / 100 / 200), cinci cufere (bani, lemn, argint, aur, legendar), fundația albumelor: `docs/ETAPA_4_6_SUPER_CRISTAL_CUFERE.md`.
 - Atacurile lui Pufi și jafurile lui Pongo, numai pe sate FICTIVE locale (fără server): acțiune salvată cu aruncarea, clădire aleasă de jucător, scuturi, avarii, regula Minei, jaf limitat la monedele satului, bonusul Hanului, salvare v11: `docs/ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md`.
-- Lerik reconstruit după fișa cu șase perspective, fără rucsac, cu expresii faciale și animații refăcute; scena `scenes/lerik_showcase.tscn`: `docs/ETAPA_4_7_1A_LERIK_REDESIGN.md`.

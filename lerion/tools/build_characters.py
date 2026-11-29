@@ -30,299 +30,56 @@ def quad2(m, points, color):
     m.face(points[::-1], color)
 
 
-# ---- Etapa 4.7.1A primitives: smooth-ish low-poly volumes painted per face -------------------
-
-def ellipsoid(m, c, r, paint, seg=16, rings=10, deform=None):
-    """Ellipsoid centred at c with radii r=(rx, ry, rz). `paint(point, normal)` returns the colour of
-    each face from its centre, so markings (cream muzzle, spots) follow the surface exactly.
-    `deform(x, y, z)` may push the unit-sphere point before scaling (cheeks, flat top)."""
-    cx, cy, cz = c
-    rx, ry, rz = r
-    grid = []
-    for i in range(rings + 1):
-        v = math.pi*i/rings
-        row = []
-        for j in range(seg):
-            u = 2*math.pi*j/seg
-            x, y, z = math.sin(v)*math.sin(u), math.cos(v), math.sin(v)*math.cos(u)
-            if deform:
-                x, y, z = deform(x, y, z)
-            row.append((cx + rx*x, cy + ry*y, cz + rz*z))
-        grid.append(row)
-    for i in range(rings):
-        for j in range(seg):
-            k = (j + 1) % seg
-            a, b, cc, d = grid[i][j], grid[i][k], grid[i+1][k], grid[i+1][j]
-            pts = [a, d, cc, b] if i not in (0, rings - 1) else ([a, d, cc] if i == 0 else [a, d, b])
-            mid = tuple(sum(q[n] for q in pts)/len(pts) for n in range(3))
-            nrm = ((mid[0]-cx)/rx, (mid[1]-cy)/ry, (mid[2]-cz)/rz)
-            m.face(pts, paint(mid, nrm))
-
-
-def solid(color):
-    return lambda p, n: color
-
-
-def tube(m, path, radii, colors, sides=8):
-    """Rings along a polyline (tail, limbs). One colour per segment."""
-    def frame(i):
-        a = path[max(0, i-1)]
-        b = path[min(len(path)-1, i+1)]
-        t = [b[k]-a[k] for k in range(3)]
-        ln = math.sqrt(sum(x*x for x in t)) or 1
-        t = [x/ln for x in t]
-        up = (1, 0, 0) if abs(t[0]) < .9 else (0, 1, 0)
-        u = [up[1]*t[2]-up[2]*t[1], up[2]*t[0]-up[0]*t[2], up[0]*t[1]-up[1]*t[0]]
-        lu = math.sqrt(sum(x*x for x in u))
-        u = [x/lu for x in u]
-        w = [t[1]*u[2]-t[2]*u[1], t[2]*u[0]-t[0]*u[2], t[0]*u[1]-t[1]*u[0]]
-        return u, w
-    rings = []
-    for i, p in enumerate(path):
-        u, w = frame(i)
-        r = radii[i]
-        rings.append([tuple(p[k] + r*(math.cos(a)*u[k] + math.sin(a)*w[k]) for k in range(3))
-                      for a in [2*math.pi*j/sides for j in range(sides)]])
-    for i in range(len(rings)-1):
-        for j in range(sides):
-            k = (j+1) % sides
-            m.face([rings[i][j], rings[i][k], rings[i+1][k], rings[i+1][j]], colors[i])
-    m.face(rings[0], colors[0])
-    m.face(rings[-1][::-1], colors[-1])
-
-
-def disc(m, c, r, color, normal=(0, 0, 1), sides=12, ry=None):
-    """Flat round disc facing `normal` (+Z or a tilted direction in the YZ plane)."""
-    cx, cy, cz = c
-    ny, nz = normal[1], normal[2]
-    ry = ry or r
-    pts = []
-    for j in range(sides):
-        a = 2*math.pi*j/sides
-        x, y = r*math.cos(a), ry*math.sin(a)
-        # rotate (x, y, 0) so that +Z maps to (0, ny, nz)
-        pts.append((cx + x, cy + y*nz, cz - y*ny))
-    m.face(pts, color)
-
-
-def band(m, cy, rx, rz, height, color, cz=0.0, seg=22, out=.0):
-    """Elliptic strap hugging a head (goggles strap): outer wall, inner wall, top and bottom rims."""
-    rings = []
-    for k, (y, grow) in enumerate([(cy, out), (cy + height, out), (cy + height, out - .018), (cy, out - .018)]):
-        rings.append([((rx + grow)*math.sin(2*math.pi*j/seg), y, cz + (rz + grow)*math.cos(2*math.pi*j/seg)) for j in range(seg)])
-    for a, b in [(0, 1), (1, 2), (2, 3), (3, 0)]:
-        for j in range(seg):
-            k = (j + 1) % seg
-            quad = [rings[a][j], rings[a][k], rings[b][k], rings[b][j]]
-            m.face(quad, color)
-            m.face(quad[::-1], color)
-
-
-def decal(m, point, normal, w, h, color, sides=7, lift=.004, spin=0.0):
-    """A small flat patch lying on a surface (spots, marks): follows the surface, never floats."""
-    nl = math.sqrt(sum(v*v for v in normal))
-    n = [v/nl for v in normal]
-    up = (0, 1, 0) if abs(n[1]) < .9 else (0, 0, 1)
-    u = [up[1]*n[2]-up[2]*n[1], up[2]*n[0]-up[0]*n[2], up[0]*n[1]-up[1]*n[0]]
-    ul = math.sqrt(sum(v*v for v in u))
-    u = [v/ul for v in u]
-    v = [n[1]*u[2]-n[2]*u[1], n[2]*u[0]-n[0]*u[2], n[0]*u[1]-n[1]*u[0]]
-    c = [point[k] + n[k]*lift for k in range(3)]
-    pts = []
-    for j in range(sides):
-        a = spin + 2*math.pi*j/sides
-        wob = 1 + .18*math.sin(3*a + spin*2)
-        x, y = math.cos(a)*w*wob, math.sin(a)*h*wob
-        pts.append(tuple(c[k] + x*u[k] + y*v[k] for k in range(3)))
-    m.face(pts, color)
-
-
 def lerik():
-    """Lerik, Etapa 4.7.1A: rebuilt after the six-view reference sheet (no backpack).
-    Big expressive head (wide top, cream cheek ruffs and muzzle, painted spots), aviator goggles on
-    the forehead, red bandana, cream shirt with a brown vest and gold paw badge, blue shorts, belt with
-    a gold buckle, brown gloves and boots, a striped tail curling up, and an optional lantern.
-    Model space: feet at y = 0, facing +Z, about 1.62 tall before the board's 1.2 scale."""
+    """Lerik, same silhouette as the Etapa 2 pawn, split into animatable parts."""
     art.rng = random.Random(9101)
-    names = ['Trunchi', 'Esarfa', 'CapatEsarfa', 'Cap', 'Ochi', 'Pupile', 'Pleoape', 'SprancenaStanga', 'SprancenaDreapta', 'Gura', 'GuraDeschisa',
-             'Ochelari', 'CureaOchelari', 'UrecheStanga', 'UrecheDreapta', 'Coada', 'PiciorStang', 'PiciorDrept', 'BratStang', 'BratDrept', 'ManaStanga', 'ManaDreapta', 'Felinar']
-    parts = {name: Mesh() for name in names}
-    FUR, FUR_D, CREAM, SPOT, DARK = 'f08a2a', 'd9741e', 'fbe9d2', '8a4a22', '4a2a1c'
-    PINK, SHIRT, VEST, VEST_D = 'f2b2a8', 'f1dcc0', '7a4a2a', '5c3620'
-    RED, RED_D, BLUE, BLUE_D, GOLD = 'd8332a', 'b02620', '3d679a', '2f527c', 'f1b52c'
-    BOOT, BOOT_D, GLOVE, METAL, LENS = '7a4a2c', '553220', '6e4128', '9aa3ab', '58c8f0'
-
-    # ---- Legs: boots, a little orange shin, blue shorts leg ----------------------------------
-    for side, name in [(-1, 'PiciorStang'), (1, 'PiciorDrept')]:
+    parts = {name: Mesh() for name in ['Trunchi', 'Cap', 'Ochi', 'Ochelari', 'UrecheStanga', 'UrecheDreapta',
+                                        'Rucsac', 'Coada', 'Esarfa', 'CapatEsarfa',
+                                        'PiciorStang', 'PiciorDrept', 'BratStang', 'BratDrept']}
+    m = parts['Trunchi']
+    for x, name in [(-.18, 'PiciorStang'), (.18, 'PiciorDrept')]:
         leg = parts[name]
-        x = side*.115
-        ellipsoid(leg, (x, .055, .045), (.095, .06, .13), lambda p, n: BOOT_D if p[1] < .03 else BOOT, 10, 6)
-        tube(leg, [(x, .05, 0), (x, .17, 0)], [.085, .09], [BOOT], 10)
-        tube(leg, [(x, .17, 0), (x, .19, 0)], [.098, .098], [BOOT_D], 10)               # boot cuff
-        tube(leg, [(x, .185, 0), (x, .235, 0)], [.065, .07], [FUR], 8)                 # shin
-        tube(leg, [(x, .225, 0), (x, .34, 0)], [.095, .105], [BLUE], 10)              # shorts leg
-        tube(leg, [(x, .225, 0), (x, .24, 0)], [.1, .1], [BLUE_D], 10)                # hem
-    # ---- Body: shorts, shirt, vest, belt, badge ------------------------------------------------
-    body = parts['Trunchi']
-    ellipsoid(body, (0, .36, 0), (.2, .09, .16), solid(BLUE), 12, 6)                   # seat
-    def torso_paint(p, n):
-        ang = math.degrees(math.atan2(p[0], p[2]))
-        if p[1] < .41:
-            return BLUE
-        if abs(ang) < 24 and n[2] > 0:
-            return SHIRT
-        return VEST if p[1] > .44 else VEST_D
-    ellipsoid(body, (0, .56, 0), (.21, .22, .165), torso_paint, 14, 8,
-              deform=lambda x, y, z: (x*(1 + .08*y), y, z*(1 - .05*y)))
-    tube(body, [(0, .4, 0), (0, .45, 0)], [.205, .205], [VEST_D], 14)                   # belt
-    box(body, 0, .395, .19, .09, .065, .03, GOLD, bevel=.012)                           # buckle
-    box(body, 0, .41, .2, .045, .03, .02, VEST_D, bevel=.006)
-    # vest edges (darker lapels) and the shirt buttons
-    for side in (-1, 1):
-        box(body, side*.07, .47, .14, .025, .24, .03, VEST_D, yaw=side*.35, bevel=.008)
-    for y in (.5, .58):
-        box(body, 0, y, .17, .022, .022, .02, VEST_D, bevel=.006)
-    # gold paw badge on the left chest
-    ellipsoid(body, (.1, .62, .15), (.04, .04, .02), solid(GOLD), 10, 5)
-    ellipsoid(body, (.1, .612, .168), (.014, .012, .006), solid(SPOT), 6, 3)
-    for dx, dy in [(-.016, .015), (0, .022), (.016, .015)]:
-        ellipsoid(body, (.1+dx, .612+dy, .166), (.006, .007, .004), solid(SPOT), 5, 3)
-    # ---- Bandana: a ring at the neck and the hanging point (animated) --------------------------
-    tube(parts['Esarfa'], [(0, .71, -.005), (0, .79, 0)], [.17, .15], [RED], 14)
-    ellipsoid(parts['Esarfa'], (0, .72, .12), (.075, .05, .05), solid(RED_D), 8, 4)    # knot
-    point = parts['CapatEsarfa']
-    slab(point, [(-.13, .74), (.13, .74), (0, .55)], .2, .035, RED)
-    slab(point, [(-.08, .73), (.08, .73), (0, .62)], .205, .006, RED_D)
-    # ---- Arms: short cream sleeve, orange arm, big brown glove -------------------------------------
-    # Upper arm (BratX, can stretch for cartoon reaches) and hand (ManaX: forearm, cuff, glove).
-    # The round short sleeve sits on the torso around the shoulder joint, so it fits every pose.
-    for side, name, hand in [(-1, 'BratStang', 'ManaStanga'), (1, 'BratDrept', 'ManaDreapta')]:
-        sx = side*.25
-        ellipsoid(body, (sx, .66, 0), (.088, .078, .088), solid(SHIRT), 12, 6)            # sleeve
-        tube(parts[name], [(sx, .66, 0), (sx + side*.02, .53, .006)], [.062, .06], [FUR], 9)
-        mano = parts[hand]
-        tube(mano, [(sx + side*.018, .545, .006), (sx + side*.035, .48, .01)], [.06, .058], [FUR], 9)
-        tube(mano, [(sx + side*.035, .495, .01), (sx + side*.038, .455, .012)], [.072, .075], [BOOT_D], 9)  # cuff
-        ellipsoid(mano, (sx + side*.042, .405, .022), (.082, .076, .08), solid(GLOVE), 12, 6)          # glove
-        ellipsoid(mano, (sx + side*.0, .43, .075), (.03, .034, .03), solid(GLOVE), 8, 4)             # thumb
-    # ---- Head ---------------------------------------------------------------------------------
+        pebble(leg, x, 0, .05, .17, .19, '765343', 8, 1.23)
+        box(leg, x, .12, 0, .19, .23, .23, '506b78')
+        box(leg, x, .02, .07, .17, .07, .1, '5a3a2c', bevel=.02)          # boot toe
+    lathe(m, 0, .29, 0, [(0, .25, '8c644e'), (.09, .31, '59868b'), (.40, .28, '689fa1'), (.49, .19, 'e8aa5b')], 10)
+    box(m, 0, .36, .02, .5, .05, .5, '6b4a33', bevel=.02)                 # belt
+    box(m, 0, .355, .27, .09, .065, .03, 'e8c05a', bevel=.012)            # buckle
+    # Backpack with a bedroll on top.
+    pack = parts['Rucsac']
+    pebble(pack, 0, .38, -.23, .28, .39, '9c6640', 8, .67)
+    box(pack, 0, .58, -.38, .32, .08, .08, 'f4bd69')
+    box(pack, 0, .66, -.32, .40, .11, .13, '6f9a4a', bevel=.05)
+    box(pack, -.1, .45, -.47, .08, .12, .04, '7a4f30', bevel=.015)
+    box(pack, .1, .45, -.47, .08, .12, .04, '7a4f30', bevel=.015)
+    for x in (-.17, .17):
+        art.box(pack, x, .32, -.02, .035, .36, .05, '6b4a33', bevel=.012)  # straps over the chest
+    for x, name in [(-.32, 'BratStang'), (.32, 'BratDrept')]:
+        arm = parts[name]
+        pebble(arm, x, .40, .06, .14, .29, 'e3a261', 8)
+        pebble(arm, x, .36, .07, .08, .08, 'f2c48c', 6)                  # paw
     head = parts['Cap']
-    HC = (0, 1.06, 0)
-    spots = [(.0, 1.33, -.05), (.1, 1.31, .05), (-.1, 1.31, .06), (.16, 1.27, -.1), (-.17, 1.26, -.12), (.05, 1.3, -.17),
-             (-.06, 1.28, -.2), (.2, 1.17, -.18), (-.21, 1.16, -.17), (.1, 1.15, -.26), (-.11, 1.14, -.27),
-             (.25, 1.07, .12), (-.25, 1.07, .12), (.27, 1.02, .02), (-.27, 1.01, .0),
-             (0, 1.12, -.29), (.15, 1.05, -.25), (-.15, 1.04, -.25)]
-    def head_paint(p, n):
-        x, y, z = p
-        # cream lower face: muzzle, chin and cheeks (front, below the eyes)
-        if z > .05 and y < 1.0 - .55*max(0, abs(x) - .1) and n[2] > -.1:
-            return CREAM
-        if y < .88 and z > -.05:
-            return CREAM
-        return FUR if n[1] > -.55 else FUR_D
-    def head_shape(x, y, z):
-        # wider at the top and the cheeks, flatter at the back, a fuller jaw
-        k = 1 + .1*max(0, y) + .14*max(0, -y)*(1 - abs(z))
-        return x*k, y*(.97 if y > 0 else 1), z*(1.04 if z > 0 else .9)
-    HR = (.32, .27, .285)
-    ellipsoid(head, HC, HR, head_paint, 22, 14, deform=head_shape)
-    def on_head(d):
-        """Surface point and normal of the head for a direction d (same deform as the mesh)."""
-        l = math.sqrt(sum(q*q for q in d))
-        x, y, z = head_shape(*(q/l for q in d))
-        p = (HC[0] + HR[0]*x, HC[1] + HR[1]*y, HC[2] + HR[2]*z)
-        return p, ((p[0]-HC[0])/HR[0]**2, (p[1]-HC[1])/HR[1]**2, (p[2]-HC[2])/HR[2]**2)
-    rs = random.Random(47)
-    for d in spots:
-        dd = (d[0]-HC[0], d[1]-HC[1], d[2]-HC[2])
-        pt, nn = on_head(dd)
-        size = .018 + rs.random()*.012
-        decal(head, pt, nn, size, size*(.7 + rs.random()*.5), SPOT, 7, .004, rs.random()*3)
-    for dx, dy, w in [(-.05, .25, .011), (0, .262, .013), (.05, .25, .011)]:
-        pt, nn = on_head((dx, dy, .17))
-        decal(head, pt, nn, w, .026, SPOT, 6, .004, 0.0)
-    # muzzle (cream), chin, nose and the little forehead marks
-    ellipsoid(head, (0, .95, .2), (.135, .085, .11), solid(CREAM), 12, 6)
-    ellipsoid(head, (0, .9, .17), (.08, .05, .07), solid(CREAM), 10, 5)
-    ellipsoid(head, (0, .995, .305), (.042, .028, .026), solid(PINK), 10, 5)         # nose
-    ellipsoid(head, (0, 1.004, .318), (.018, .008, .01), solid('ffd9d2'), 6, 3)       # nose shine
-    # cheek ruffs: cream tufts that make the lynx silhouette wider at the jaw
-    for side in (-1, 1):
-        for k, (dy, dz, ln) in enumerate([(.0, .05, .13), (-.06, .02, .11), (.06, .03, .09)]):
-            y0, z0 = .93 + dy, dz
-            x0 = side*.29
-            tip = (x0 + side*ln, y0 - .03, z0 - .01)
-            slab(head, [(x0, y0 + .05), (x0, y0 - .05), (tip[0], tip[1])] if side > 0 else
-                       [(x0, y0 - .05), (x0, y0 + .05), (tip[0], tip[1])], z0 + .04, .08, CREAM if k != 2 else FUR)
-    # ---- Eyes: white, iris, pupil, shine; lids and brows for expressions ------------------------
-    for side in (-1, 1):
-        ex = side*.125
-        ey = 1.055
-        ellipsoid(parts['Ochi'], (ex, ey, .238), (.092, .104, .078), solid('ffffff'), 14, 8)
-        ellipsoid(parts['Pupile'], (ex + side*.004, ey - .004, .3), (.06, .07, .02), solid('8a5328'), 14, 6)
-        ellipsoid(parts['Pupile'], (ex + side*.004, ey - .004, .313), (.034, .042, .012), solid('140c08'), 10, 5)
-        ellipsoid(parts['Pupile'], (ex - .02, ey + .028, .322), (.017, .019, .006), solid('ffffff'), 6, 3)
-        ellipsoid(parts['Pupile'], (ex + .022, ey - .03, .32), (.009, .009, .004), solid('ffffff'), 5, 3)
-        # upper lid: fur-coloured shell with a dark lash rim; the rig scales it down from the brow
-        ellipsoid(parts['Pleoape'], (ex, ey, .246), (.099, .111, .1), lambda p, n: DARK if p[1] < ey - .07 else FUR, 14, 8)
-        # brows: short dark arcs above the eyes
-        box(parts['SprancenaStanga' if side < 0 else 'SprancenaDreapta'], ex + side*.008, 1.176, .262, .095, .024, .03, DARK, yaw=0, bevel=.011)
-    # ---- Mouth: smile line (closed) and the open mouth with tongue --------------------------------
-    smile = parts['Gura']
-    pts = [(-.075, .93), (-.04, .905), (0, .925), (.04, .905), (.075, .93)]
-    for a, b in zip(pts, pts[1:]):
-        mx, my = (a[0] + b[0])/2, (a[1] + b[1])/2
-        ang = math.atan2(b[1] - a[1], b[0] - a[0])
-        ln = math.hypot(b[0] - a[0], b[1] - a[1]) + .012
-        cx, cy = math.cos(ang)*ln/2, math.sin(ang)*ln/2
-        nx, ny = -math.sin(ang)*.007, math.cos(ang)*.007
-        quad = [(mx - cx - nx, my - cy - ny, .296), (mx + cx - nx, my + cy - ny, .296),
-                (mx + cx + nx, my + cy + ny, .296), (mx - cx + nx, my - cy + ny, .296)]
-        smile.face(quad, DARK)
-    box(smile, 0, .93, .292, .012, .045, .01, DARK, bevel=.003)                         # philtrum
-    opened = parts['GuraDeschisa']
-    ellipsoid(opened, (0, .895, .262), (.06, .045, .04), solid('5b1d22'), 10, 6)
-    ellipsoid(opened, (0, .872, .284), (.035, .018, .016), solid('ef7d8a'), 8, 4)       # tongue
-    box(opened, -.018, .918, .292, .018, .02, .01, 'ffffff', bevel=.004)                # little tooth
-    # ---- Aviator goggles resting on the forehead -------------------------------------------------
-    gog = parts['Ochelari']
-    band(parts['CureaOchelari'], 1.205, .292, .25, .058, '6b3f22', cz=-.012, seg=24, out=.012)              # strap
-    for side in (-1, 1):
-        gx = side*.115
-        n = (0, .5, .866)
-        # brown leather cup, grey rim, blue lens with a shine (tilted up, resting on the forehead)
-        tube(gog, [(gx, 1.238, .2), (gx, 1.262, .246)], [.078, .08], ['6b3f22'], 12)
-        tube(gog, [(gx, 1.26, .242), (gx, 1.27, .258)], [.082, .075], [METAL], 12)
-        disc(gog, (gx, 1.271, .259), .063, LENS, n, 12)
-        disc(gog, (gx - .02, 1.287, .257), .018, 'dff6ff', n, 6, .012)
-    box(gog, 0, 1.25, .25, .05, .025, .03, METAL, bevel=.008)                           # bridge
-    # ---- Ears: tall triangles, cream-pink inside, dark tips and tufts ----------------------------
-    for side, name in [(-1, 'UrecheStanga'), (1, 'UrecheDreapta')]:
-        ear = parts[name]
-        bx = side*.19
-        top = (bx + side*.07, 1.58)
-        slab(ear, [(bx - .13, 1.24), (bx + .13, 1.24), top], .025, .075, FUR)
-        slab(ear, [(bx - .08, 1.28), (bx + .08, 1.28), (bx + side*.05, 1.5)], .036, .014, PINK)
-        # dark tip: the upper third, wrapped over both faces
-        t = .34
-        lx, rx_ = bx - .13 + (top[0] - (bx - .13))*(1 - t), bx + .13 + (top[0] - (bx + .13))*(1 - t)
-        ty = 1.24 + (1.58 - 1.24)*(1 - t)
-        slab(ear, [(lx - .006, ty), (rx_ + .006, ty), (top[0], top[1] + .006)], .033, .091, DARK)
-        slab(ear, [(top[0] - .02, 1.55), (top[0] + .02, 1.55), (top[0] + side*.012, 1.66)], .002, .03, DARK)   # tuft
-    # ---- Tail: curls up behind, orange with brown stripes and a dark tip --------------------------
-    path = [(0, .33, -.14), (.01, .29, -.25), (.03, .3, -.35), (.06, .36, -.42), (.08, .44, -.46), (.09, .52, -.46), (.09, .58, -.43)]
-    tube(parts['Coada'], path, [.06, .07, .072, .068, .062, .054, .04], [FUR, SPOT, FUR, SPOT, FUR, DARK], 10)
-    # ---- Optional lantern (hidden in normal play), hangs from the right glove ----------------------
-    lamp = parts['Felinar']
-    lx, ly, lz = .3, .3, .06
-    box(lamp, lx, ly - .02, lz, .1, .02, .1, '3b3b40', bevel=.006)
-    box(lamp, lx, ly, lz, .08, .1, .08, 'ffd35a', bevel=.01)
-    for dx in (-.042, .042):
-        for dz in (-.042, .042):
-            box(lamp, lx + dx, ly, lz + dz, .014, .1, .014, '3b3b40', bevel=.003)
-    box(lamp, lx, ly + .1, lz, .1, .025, .1, '3b3b40', bevel=.006)
-    ellipsoid(lamp, (lx, ly + .14, lz), (.03, .018, .006), solid('3b3b40'), 8, 4)
-    tube(lamp, [(lx, ly + .15, lz), (lx + .01, ly + .1 + .07, lz)], [.006, .006], ['3b3b40'], 5)
+    pebble(head, 0, .70, 0, .42, .63, 'eaa15a', 12, .82)
+    for sign, ear in [(-1, 'UrecheStanga'), (1, 'UrecheDreapta')]:
+        x = sign*.27
+        outline = [(x-.12, 1.15), (x+.13, 1.15), (x+sign*.105, 1.52)]
+        slab(parts[ear], outline, .035, .15, 'd38b50')
+        tip = x+sign*.105
+        slab(parts[ear], [(tip-.045, 1.43), (tip+.045, 1.43), (tip+sign*.036, 1.57)], .04, .08, '554645')
+        slab(parts[ear], [(x-.06, 1.19), (x+.07, 1.19), (x+sign*.08, 1.42)], .045, .02, 'f6c99a')
+        pebble(head, sign*.25, .82, .22, .145, .18, 'f2bf85', 7)
+        box(parts['Ochi'], sign*.16, .965, .313, .075, .085, .048, '493f42', bevel=.018)
+        box(parts['Ochi'], sign*.145, 1.02, .337, .022, .022, .01, 'ffffff', bevel=.005)
+        box(parts['Ochelari'], sign*.158, 1.18, .255, .24, .16, .10, '8f5b39', bevel=.045)
+        box(parts['Ochelari'], sign*.158, 1.21, .31, .175, .092, .06, '77c4cf', bevel=.024)
+    pebble(head, 0, .79, .31, .15, .15, 'ffe4b5', 10, .55)
+    box(head, 0, .918, .36, .11, .061, .05, '67484a', bevel=.021)
+    box(parts['Ochelari'], 0, 1.23, .279, .14, .042, .08, 'd19a58')
+    # Short lynx tail and a red scarf with a loose end.
+    pebble(parts['Coada'], 0, .22, -.30, .085, .2, 'c98a52', 7)
+    pebble(parts['Coada'], 0, .39, -.30, .06, .08, '554645', 6)
+    lathe(parts['Esarfa'], 0, .69, 0, [(0, .25, 'bc5c49'), (.11, .28, 'e27856')], 10)
+    slab(parts['CapatEsarfa'], [(.04, .46), (.2, .5), (.18, .75), (.07, .75)], -.22, .04, 'd2604c')
     art.write_glb('lerik', parts)
 
 
@@ -461,10 +218,7 @@ def chest(kind):
 
 
 if __name__ == '__main__':
-    import sys
     lerik()
-    if 'lerik' in sys.argv[1:]:
-        raise SystemExit
     pongo()
     pufi()
     for k in ('wood', 'silver', 'gold', 'legendary', 'money'):
