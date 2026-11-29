@@ -259,6 +259,10 @@ const ACTION_INTS := ["id","multiplier","tile","created","slot","base","coins","
 func _cast_raid_fields(s: Dictionary) -> void:
 	s.action_seq = int(s.action_seq)
 	s.village_seq = int(s.village_seq)
+	if s.pending_action.get("spin") is Dictionary:
+		for field: String in ["base","time"]:
+			if s.pending_action.spin.has(field):
+				s.pending_action.spin[field] = int(s.pending_action.spin[field])
 	for receipt: Dictionary in [s.pending_action,s.last_action]:
 		for field: String in ACTION_INTS:
 			if receipt.has(field):
@@ -285,6 +289,12 @@ func _valid_raids(s: Dictionary) -> bool:
 	var pending: Dictionary = s.pending_action
 	if not pending.is_empty() and (pending.get("kind") not in Raids.KINDS or not _integer(pending.get("id")) or not RULES.valid_multiplier(int(pending.get("multiplier",0))) or not pending.get("village_id") is String):
 		return false
+	if not pending.is_empty() and pending.has("candidates") and (not pending.candidates is Array or pending.candidates.is_empty() or not pending.candidates.all(func(c: Variant) -> bool: return c is String)):
+		return false
+	if not pending.is_empty() and pending.has("spin"):
+		var spin: Variant = pending.spin
+		if not spin is Dictionary or not spin.get("reels") is Array or Raids.outcome_of(spin.reels) != str(spin.get("outcome","")) or not _integer(spin.get("base")):
+			return false
 	var done: Dictionary = s.last_action
 	if not done.is_empty() and (done.get("kind") not in Raids.KINDS or not _integer(done.get("id")) or not _integer(done.get("total")) or not done.get("presented") is bool):
 		return false
@@ -912,7 +922,49 @@ func _open_action(next: Dictionary, kind: String, multiplier: int, tile: int, no
 	next.action_seq = int(next.action_seq) + 1
 	next.pending_action = {"id":int(next.action_seq),"kind":kind,"multiplier":multiplier,"tile":tile,
 		"village_id":str(chosen.id),"created":now}
+	# Etapa 4.7.3: a heist offers three fictional villages to choose from (saved with the action, so a
+	# restart shows the same three). The first one is the default until the player chooses.
+	if kind == "heist":
+		var offer := _heist_offer(next,chosen,now)
+		next.pending_action.candidates = offer
+		next.pending_action.village_id = str(offer[0])
+		next.pending_action.chosen = false
 	return int(next.action_seq)
+
+
+## Etapa 4.7.3: three different fictional villages that still have coins (random order); exhausted
+## villages are replaced by new fictional ones when fewer than three are eligible.
+func _heist_offer(next: Dictionary, first: Dictionary, now: int) -> Array:
+	var wanted := int(Raids.config().heist.get("candidates",3))
+	var eligible: Array = []
+	for village: Dictionary in next.villages:
+		if int(village.coins) > 0 and village.id != first.id:
+			eligible.append(str(village.id))
+	for i in range(eligible.size() - 1,0,-1):
+		var j := rng.randi_range(0,i)
+		var t: Variant = eligible[i]
+		eligible[i] = eligible[j]
+		eligible[j] = t
+	var offer: Array = [str(first.id)] + eligible
+	while offer.size() < wanted:
+		var fresh := _replace_exhausted_except(next,offer,now)
+		if fresh.is_empty():
+			break
+		offer.append(str(fresh.id))
+	offer.resize(mini(offer.size(),wanted))
+	return offer
+
+
+func _replace_exhausted_except(s: Dictionary, keep: Array, now: int) -> Dictionary:
+	for i in range(s.villages.size()):
+		var v: Dictionary = s.villages[i]
+		if str(v.id) in keep:
+			continue
+		s.village_seq = int(s.village_seq) + 1
+		var fresh := Raids.generate_village(rng,int(Raids.village_rules().count) + int(s.village_seq),s.levels,now)
+		s.villages[i] = fresh
+		return fresh
+	return {}
 
 
 ## Villages with at least one possible action of this kind; the least visited first.
@@ -992,6 +1044,79 @@ func _draw_heist() -> String:
 	return Raids.draw_heist(rng)
 
 
+# ---- Etapa 4.7.3: Pufi's heist (choose a village, then the three-reel slot) -----------------------
+# choose_heist_village() saves the chosen village; spin_heist() decides and SAVES the outcome and the
+# reels before any animation (calling it again returns the same spin: no re-roll); resolve_heist()
+# pays it ONCE through resolve_action (victim's coins limit, Inn bonus once, receipt, journal).
+
+## The villages offered for the pending heist (the saved three; older saves: the saved village).
+func heist_candidates() -> Array:
+	var pending := pending_action()
+	if pending.is_empty() or str(pending.kind) != "heist":
+		return []
+	var ids: Array = pending.get("candidates",[str(pending.village_id)])
+	var out: Array = []
+	for id: Variant in ids:
+		var village := Raids.find_village(state,str(id))
+		if not village.is_empty():
+			out.append(village)
+	return out
+
+
+func heist_chosen() -> bool:
+	var pending := pending_action()
+	return not pending.is_empty() and (bool(pending.get("chosen",false)) or pending.has("spin") or not pending.has("candidates"))
+
+
+func choose_heist_village(id: String) -> bool:
+	last_refusal = ""
+	var pending := pending_action()
+	if busy or pending.is_empty() or str(pending.kind) != "heist" or pending.has("spin"):
+		return false
+	var ids: Array = pending.get("candidates",[str(pending.village_id)])
+	var village := Raids.find_village(state,id)
+	if not id in ids or village.is_empty():
+		last_refusal = "Satul nu este printre cele propuse."
+		return false
+	if int(village.coins) <= 0:
+		last_refusal = "Satul nu mai are monede."
+		return false
+	var next := state.duplicate(true)
+	next.pending_action.village_id = id
+	next.pending_action.chosen = true
+	return _commit(next)
+
+
+## The saved spin of the pending heist ({} when none yet).
+func heist_spin() -> Dictionary:
+	return pending_action().get("spin",{})
+
+
+## Decides and saves the slot result (outcome, reels, coins before the victim's limit). Nothing is
+## paid here. Returns the spin, or {} when there is no heist or the save fails.
+func spin_heist(now := -1) -> Dictionary:
+	last_refusal = ""
+	var pending := pending_action()
+	if busy or pending.is_empty() or str(pending.kind) != "heist":
+		return {}
+	if pending.has("spin"):
+		return (pending.spin as Dictionary).duplicate(true)
+	now = clock(now)
+	var outcome := _draw_heist()
+	var spin := {"outcome":outcome,"reels":Raids.reels_for(outcome,rng),"base":Raids.heist_coins(outcome,int(pending.multiplier)),"time":now}
+	var next := state.duplicate(true)
+	next.pending_action.spin = spin
+	next.pending_action.chosen = true
+	if not _commit(next):
+		return {}
+	return spin.duplicate(true)
+
+
+## Pays the saved heist spin once (see resolve_action).
+func resolve_heist(now := -1) -> Dictionary:
+	return resolve_action(-1,now)
+
+
 ## Resolves the pending action on `slot`. Returns the receipt, or {} and changes nothing when there is
 ## no pending action, the building is not eligible (no shield is spent) or the save fails.
 func resolve_action(slot: int, now := -1) -> Dictionary:
@@ -1002,18 +1127,20 @@ func resolve_action(slot: int, now := -1) -> Dictionary:
 	var next := state.duplicate(true)
 	var pending: Dictionary = next.pending_action
 	var village := Raids.find_village(next,str(pending.village_id))
-	if village.is_empty() or slot < 0 or slot >= 6:
+	var kind := str(pending.kind)
+	# Etapa 4.7.3: Pufi's heist happens in the castle (slot -1); the building never changed the odds.
+	var castle_heist := kind == "heist" and slot == -1
+	if village.is_empty() or ((slot < 0 or slot >= 6) and not castle_heist):
 		last_refusal = "Sat sau clădire necunoscută."
 		return {}
-	var kind := str(pending.kind)
-	var why := action_block(village,kind,slot)
+	var why := ("" if int(village.get("coins",0)) > 0 else "Satul nu mai are monede") if castle_heist else action_block(village,kind,slot)
 	if not why.is_empty():
 		last_refusal = why
 		return {}
 	var multiplier := int(pending.multiplier)
 	var inn_level := _functional(next,building_slot("right_bottom"))
 	var receipt := {"id":int(pending.id),"kind":kind,"multiplier":multiplier,"tile":int(pending.tile),"slot":slot,
-		"building":building_name(slot),"village_id":str(village.id),"village_name":str(village.name),"target_kind":str(village.kind),
+		"building":"Castelul" if castle_heist else building_name(slot),"village_id":str(village.id),"village_name":str(village.name),"target_kind":str(village.kind),
 		"attacker_id":"local_player","victim_id":str(village.id),"time":now,"presented":false,
 		"inn_percent":ECONOMY.inn_percent(inn_level),"event_points":0}
 	if kind == "attack":
@@ -1028,7 +1155,10 @@ func resolve_action(slot: int, now := -1) -> Dictionary:
 		receipt.base = Raids.attack_coins(result == "blocked",multiplier)
 		receipt.coins = receipt.base
 	else:
-		var outcome := _draw_heist()
+		# The slot's saved spin decides (4.7.3); without one (tests, older flows) it is drawn here.
+		var spin: Dictionary = pending.get("spin",{})
+		var outcome := str(spin.outcome) if not spin.is_empty() else _draw_heist()
+		receipt.reels = (spin.reels as Array).duplicate() if not spin.is_empty() else Raids.reels_for(outcome,rng)
 		receipt.result = outcome
 		receipt.base = Raids.heist_coins(outcome,multiplier)
 		receipt.victim_coins_before = int(village.coins)

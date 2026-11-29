@@ -1210,7 +1210,7 @@ func _exit_tree() -> void:
 # Every test uses the real transactions on the DEBUG profile. Forced results exist only here.
 
 func _raids(col: Node) -> void:
-	label(col,"ATAC (Pufi) și JAF (Pongo) pe sate FICTIVE locale. Rezultatele forțate există numai în profilul DEBUG; în Release panoul nu există.")
+	label(col,"ATAC (Pufi) și JAF (din Etapa 4.7.3: Pufi, castelul și slotul cu trei tamburi) pe sate FICTIVE locale. Rezultatele forțate există numai în profilul DEBUG; în Release panoul nu există.")
 	raid_status = label(col,"")
 	raid_status.add_theme_color_override("font_color",Color("#b7f5e8"))
 	label(col,"Multiplicator pentru testele de mai jos")
@@ -1257,10 +1257,16 @@ func _raids(col: Node) -> void:
 	raid_damage = number(hurt,2,0)
 	button(hurt,"Setează avarii",func() -> void:
 		result(map.game.set_village(_raid_village_id(),"damage",int(raid_damage.value),raid_slot.selected),"Avarii sat: %d." % int(raid_damage.value)))
-	label(col,"Rezultat de jaf forțat (numai DEBUG)")
+	label(col,"Rezultat de jaf forțat (numai DEBUG) · tamburii slotului")
 	var force := flow(col)
-	for item in [["Aleator",""],["Mic","small"],["Mare","big"],["Jackpot","jackpot"]]:
+	for item in [["Aleator",""],["3 lingouri (JACKPOT)","jackpot"],["3 saci","big"],["3 monede","medium"],["Două la fel","small"],["Toate diferite","none"]]:
 		button(force,item[0],func() -> void: result(map.game.force_heist(item[1]),"Jaf forțat: %s." % (item[0])))
+	label(col,"JAF cu Pufi · faze direct (pregătește un jaf real x multiplicatorul de mai sus)")
+	var phases := flow(col)
+	for item in [["Alegerea satului","selection"],["Plecarea lui Pufi","departure"],["Satul advers + intrarea","approach"],
+			["Interiorul (slot)","slot"],["Ieșirea și întoarcerea","exit"]]:
+		button(phases,item[0],_heist_phase.bind(item[1]))
+	button(phases,"Închidere după tragere + reluare",_heist_restart_after_pull)
 	label(col,"Teste instant pe tranzacțiile reale (fără animație)")
 	var tests := [["Atac blocat",_test_attack.bind("blocked")],["Atac reușit",_test_attack.bind("damaged")],
 		["Mina protejată",_test_mine.bind(false)],["Mina deblocată",_test_mine.bind(true)],["Clădire cu 2 avarii",_test_two_damages],
@@ -1341,6 +1347,35 @@ func _raid_prepare(kind: String) -> bool:
 		confirm(false,"Pregătire refuzată: %s" % g.last_refusal)
 		return false
 	return true
+
+
+## Etapa 4.7.3: prepares a real heist and starts Pufi's sequence directly at `step`.
+func _heist_phase(step: String) -> void:
+	if not _raid_prepare("heist"):
+		return
+	sync_map()
+	close_panel()
+	if not map.heist.debug_start(step):
+		confirm(false,"Faza nu a putut porni: %s" % map.game.last_refusal)
+
+
+## The result is saved by the pull; the app "closes" before the reels stop; the restart shows the
+## same result and pays it once.
+func _heist_restart_after_pull() -> void:
+	if not _raid_prepare("heist"):
+		return
+	var g = map.game
+	g.choose_heist_village(str(g.heist_candidates()[0].id))
+	var spin: Dictionary = g.spin_heist()
+	if spin.is_empty():
+		confirm(false,"Tragerea nu a putut fi salvată.")
+		return
+	var copy = load("res://scripts/developer/dev_profile.gd").new()
+	var same: bool = copy.pending_action().get("spin",{}) == g.pending_action().get("spin",{})
+	confirm(same,"Tragerea salvată (%s: %s) se regăsește identic după repornire; reluarea o arată și o plătește o dată." % [str(spin.outcome),", ".join(spin.reels)])
+	sync_map()
+	close_panel()
+	map._recover_raid()
 
 
 func _raid_open(kind: String) -> void:

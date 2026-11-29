@@ -259,21 +259,26 @@ func mine() -> void:
 # ---- D · heist -------------------------------------------------------------------------------
 
 func heist() -> void:
+	# Etapa 4.7.3: the heist became Pufi's three-reel slot (CONFIG/raids.json heist.outcomes): jackpot
+	# (3 lingouri) 5%, big (3 saci) 10%, medium (3 monede) 15%, small (pereche) 50%, none (consolare)
+	# 20%; 1500/1000/700/450/175 at x1 (expected ~540, close to the 4.7 heist's ~550).
 	check(Raids.heist_total_weight() == 100,"Probabilitățile jafului însumează 100")
-	check(is_equal_approx(Raids.heist_probability("small"),0.40) and is_equal_approx(Raids.heist_probability("big"),0.45) and is_equal_approx(Raids.heist_probability("jackpot"),0.15),"Mic 40%, mare 45%, jackpot 15%")
-	check(Raids.heist_coins("small",1) == 250 and Raids.heist_coins("big",1) == 600 and Raids.heist_coins("jackpot",1) == 1200,"Mic 250, mare 600, jackpot 1200")
-	check(Raids.heist_coins("jackpot",10) == 12000,"Jackpot x10 = 12000")
+	var odds := {"jackpot":0.05,"big":0.10,"medium":0.15,"small":0.50,"none":0.20}
+	var coins_x1 := {"jackpot":1500,"big":1000,"medium":700,"small":450,"none":175}
+	for id: String in odds:
+		check(is_equal_approx(Raids.heist_probability(id),odds[id]) and Raids.heist_coins(id,1) == coins_x1[id],"Jaf %s: %d%%, %d monede la x1" % [id,roundi(odds[id]*100.0),coins_x1[id]])
+	check(Raids.heist_coins("jackpot",10) == 15000,"Jackpot x10 = 15000")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 470
-	var seen := {"small":0,"big":0,"jackpot":0}
+	var seen := {"jackpot":0,"big":0,"medium":0,"small":0,"none":0}
 	var draws := 30000
 	for i in range(draws):
 		seen[Raids.draw_heist(rng)] += 1
 	for id: String in seen:
 		check(absf(float(seen[id])/draws - Raids.heist_probability(id)) < 0.012,"Distribuție %s: %.3f" % [id,float(seen[id])/draws])
-	check(Raids.draw_heist(rng,"jackpot") == "jackpot" and Raids.draw_heist(rng,"necunoscut") in ["small","big","jackpot"],"Forțarea acceptă doar rezultate configurate")
+	check(Raids.draw_heist(rng,"jackpot") == "jackpot" and Raids.draw_heist(rng,"necunoscut") in seen.keys(),"Forțarea acceptă doar rezultate configurate")
 	# Real transaction for each outcome and multiplier.
-	for outcome in ["small","big","jackpot"]:
+	for outcome in seen.keys():
 		for m in [1,3,10]:
 			var g := fresh()
 			g.forced = outcome
@@ -294,7 +299,7 @@ func heist() -> void:
 	poor.forced = "big"
 	var pv := pending(poor,"heist",5,func(v: Dictionary) -> void: v.coins = 700)
 	var rp := poor.resolve_action(0,T)
-	check(int(rp.base) == 3000 and int(rp.stolen) == 700 and int(Raids.find_village(poor.state,str(pv.id)).coins) == 0,"Victima are doar 700: se fură 700, soldul ajunge la 0")
+	check(int(rp.base) == Raids.heist_coins("big",5) and int(rp.stolen) == 700 and int(Raids.find_village(poor.state,str(pv.id)).coins) == 0,"Victima are doar 700: se fură 700, soldul ajunge la 0")
 	var broke: Dictionary = Raids.find_village(poor.state,str(pv.id))
 	check(poor.action_targets(broke,"heist").is_empty() and poor.action_block(broke,"heist",2) == "Satul nu mai are monede","Sat fără monede: jaf indisponibil, explicat")
 	land(poor,origin_for(8),8,1)
@@ -500,12 +505,17 @@ func scene() -> void:
 	check(not map.raid_active() and map.hud.dock.visible and map.path.visible and g.state.last_action.presented,"Înapoi în sat: interfața și traseul revin, chitanța confirmată")
 	for slot in range(6):
 		check(map.village.levels[slot] == int(g.state.levels[slot]) and map.village.damage_count(slot) == int(g.state.damage[slot]),"Model %d revine la satul jucătorului" % slot)
-	# Later: the pending action stays; the main button reopens it.
+	# Later: the pending action stays; the main button reopens it. (Etapa 4.7.3: the heist now opens
+	# Pufi's sequence, tested in check_pufi_heist.gd; this screen's mechanics are checked on the attack.)
 	g.prepare_action("heist",3)
 	map._refresh()
-	check(map.hud.roll_button.text.begins_with("JEFUIEȘTE") and not map.hud.roll_button.disabled,"Butonul principal: JEFUIEȘTE CU PONGO")
+	check(map.hud.roll_button.text.begins_with("JEFUIEȘTE CU PUFI") and not map.hud.roll_button.disabled,"Butonul principal: JEFUIEȘTE CU PUFI")
+	g.cancel_action()
+	g.prepare_action("attack",3)
+	map._refresh()
+	check(map.hud.roll_button.text.begins_with("ATACĂ") and not map.hud.roll_button.disabled,"Butonul principal: ATACĂ CU PUFI")
 	map._roll()
-	check(map.raid_active() and map.raid_screen.kind == "heist","Butonul redeschide jaful (nu aruncă)")
+	check(map.raid_active() and map.raid_screen.kind == "attack","Butonul redeschide atacul (nu aruncă)")
 	await process_frame
 	_no_overlap(map,"selecție")
 	map.raid_screen.later_requested.emit()
@@ -520,8 +530,8 @@ func scene() -> void:
 	await process_frame
 	check(map.raid_active() and map.game.pending_action() == waiting and map.raid_screen.phase == "select","Repornire: satul advers se redeschide pe aceeași acțiune")
 	# Resolve, then restart before the result is acknowledged: result from the receipt.
-	map.game.force_heist("jackpot")
-	map.raid_screen.choose(1)
+	var attack_slot := int(map.game.action_targets(map.game.action_village(),"attack")[0])
+	map.raid_screen.choose(attack_slot)
 	map.raid_screen._confirm()
 	var saved: Dictionary = map.game.state.last_action.duplicate(true)
 	var wallet := int(map.game.state.wallet.coins)
@@ -531,7 +541,7 @@ func scene() -> void:
 	root.add_child(map)
 	await process_frame
 	await process_frame
-	check(map.raid_screen.phase == "result" and map.raid_screen.result_title.text == "JACKPOT!" and int(map.game.state.wallet.coins) == wallet and map.game.unpresented_action() == saved,"Repornire după rezultat: JACKPOT afișat din chitanță, fără a doua plată")
+	check(map.raid_screen.phase == "result" and map.raid_screen.result_title.text.begins_with("ATAC") and int(map.game.state.wallet.coins) == wallet and map.game.unpresented_action() == saved,"Repornire după rezultat: afișat din chitanță, fără a doua plată")
 	map.raid_screen.done_requested.emit(int(saved.id))
 	await process_frame
 	check(not map.raid_active() and map.game.unpresented_action().is_empty(),"Confirmat după repornire")

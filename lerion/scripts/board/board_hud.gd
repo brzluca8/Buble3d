@@ -294,7 +294,7 @@ func _refresh_controls(game: RefCounted, s: Dictionary) -> void:
 	if not pending.is_empty() and not playing:
 		# A saved ATAC / JAF waits for its building: the main button reopens it instead of rolling.
 		roll_button.disabled = false
-		roll_button.text = ("ATACĂ CU PUFI · x%d" if pending.kind == "attack" else "JEFUIEȘTE CU PONGO · x%d") % int(pending.multiplier)
+		roll_button.text = ("ATACĂ CU PUFI · x%d" if pending.kind == "attack" else "JEFUIEȘTE CU PUFI · x%d") % int(pending.multiplier)
 		_update_roll_fx(true)
 	roll_button.accessibility_name = roll_button.text
 	_mark_multiplier()

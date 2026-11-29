@@ -89,6 +89,9 @@ var tail_turn: Array[float] = []
 var noise := FastNoiseLite.new()
 ## Backwards-compatible name of the BankPivot (Etapa 4.7.2 called it "Pivot").
 var pivot: Node3D
+## Etapa 4.7.3: an arm reaching for a point in the world (the slot lever). side +1 = left arm (x > 0),
+## -1 = right arm; {"target": Vector3 (global), "weight": 0..1}.
+var reach := {}
 
 
 func _ready() -> void:
@@ -153,6 +156,21 @@ func set_wings(mode: Wings) -> void:
 ## 0 standing … 1 flying, eased (what the pivots and bones actually use).
 func posture_amount() -> float:
 	return smoothstep(0.0,1.0,posture)
+
+
+## Points one arm at `target` (global position) with `weight` (0 = its normal pose).
+func set_reach(side: int, target: Vector3, weight: float) -> void:
+	if weight <= 0.0:
+		reach.erase(side)
+	else:
+		reach[side] = {"target": target, "weight": clampf(weight,0.0,1.0)}
+
+
+## Global position of a hand (side +1 left, -1 right).
+func hand_position(side: int) -> Vector3:
+	var chain: Array = BONES.arm_l if side > 0 else BONES.arm_r
+	var b := bone(chain[3])
+	return skeleton.global_transform*skeleton.get_bone_global_pose(b).origin
 
 
 func in_flight_pose() -> bool:
@@ -254,7 +272,23 @@ func advance(delta: float) -> void:
 		# Toes point back instead of down (spread over ankle and foot).
 		_pose(bone(leg[2]),[[Vector3.RIGHT,0.25*e]])
 		_pose(bone(leg[3]),[[Vector3.RIGHT,0.35*e]])
+		_pose(bone(arm[0]),[])
 		_pose(bone(arm[1]),[[Vector3.RIGHT,-0.35*e]])
+	# Reaching arms (lever): the shoulder bone turns so the hand points at the target.
+	for side: int in reach:
+		var chain: Array = BONES.arm_l if side > 0 else BONES.arm_r
+		var shoulder := bone(chain[0])
+		var parent := skeleton.get_bone_parent(shoulder)
+		var target: Vector3 = skeleton.global_transform.affine_inverse()*(reach[side].target as Vector3)
+		var from := skeleton.get_bone_global_pose(shoulder).origin
+		var now_dir := skeleton.get_bone_global_pose(bone(chain[3])).origin - from
+		var want_dir := target - from
+		if now_dir.length() > 1e-4 and want_dir.length() > 1e-4:
+			var turn := Quaternion(now_dir.normalized(),want_dir.normalized())
+			turn = Quaternion.IDENTITY.slerp(turn,float(reach[side].weight))
+			var frame := skeleton.get_bone_global_pose(parent).basis.get_rotation_quaternion() if parent >= 0 else Quaternion.IDENTITY
+			var local := skeleton.get_bone_pose_rotation(shoulder)
+			skeleton.set_bone_pose_rotation(shoulder,(frame.inverse()*turn*frame*local).normalized())
 	# Body: a small rise on each downstroke and a slow drift.
 	var drift := (0.35*hover_amplitude*sin(TAU*phase + 0.6) + hover_amplitude*sin(age*1.1))*beating
 	_place_pivots(p,drift)

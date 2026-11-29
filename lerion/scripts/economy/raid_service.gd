@@ -1,5 +1,5 @@
 extends RefCounted
-## Etapa 4.7 · attacks (Pufi) and heists (Pongo) as pure rules over dictionaries, plus the local
+## Etapa 4.7 · attacks (Pufi) and heists (Pongo; Pufi's slot heist from 4.7.3) as pure rules over dictionaries, plus the local
 ## FICTIONAL villages used while there is no multiplayer. No nodes, no I/O, no real clock.
 ## Configuration: CONFIG/raids.json (single source of truth).
 ##
@@ -60,6 +60,55 @@ static func draw_heist(rng: RandomNumberGenerator, forced := "") -> String:
 		if ticket <= 0:
 			return str(item.id)
 	return str(heist_outcomes()[-1].id)
+
+
+## Etapa 4.7.3 · the three reels shown for a heist outcome (symbols coin / sack / bar): three of a kind
+## for jackpot / big / medium, exactly two alike for "small" (a pair), three different for "none".
+## The outcome is drawn first (draw_heist, weights above); the reels only show it.
+static func symbols() -> Array:
+	return CONFIG.data.heist.symbols
+
+
+static func symbol_name(id: String) -> String:
+	return str(CONFIG.data.heist.symbol_names.get(id,id))
+
+
+static func reels_for(outcome: String, rng: RandomNumberGenerator) -> Array:
+	var item := heist_outcome(outcome)
+	var pool: Array = symbols().duplicate()
+	match str(item.get("pattern","none")):
+		"three":
+			var sym := str(item.symbol)
+			return [sym, sym, sym]
+		"pair":
+			var twin := str(pool[rng.randi_range(0,pool.size() - 1)])
+			pool.erase(twin)
+			var odd := str(pool[rng.randi_range(0,pool.size() - 1)])
+			var reels := [twin, twin, twin]
+			reels[rng.randi_range(0,2)] = odd
+			return reels
+	# Three different symbols, in a random order.
+	var order := pool.duplicate()
+	for i in range(order.size() - 1,0,-1):
+		var j := rng.randi_range(0,i)
+		var t: Variant = order[i]
+		order[i] = order[j]
+		order[j] = t
+	return order
+
+
+## The outcome a set of reels shows (inverse of reels_for, used to validate saved spins).
+static func outcome_of(reels: Array) -> String:
+	if reels.size() != 3:
+		return ""
+	if reels[0] == reels[1] and reels[1] == reels[2]:
+		for item: Dictionary in heist_outcomes():
+			if str(item.get("pattern")) == "three" and str(item.get("symbol")) == str(reels[0]):
+				return str(item.id)
+		return ""
+	if reels[0] == reels[1] or reels[1] == reels[2] or reels[0] == reels[2]:
+		return "small"
+	return "none"
 
 
 ## Coins the heist tries to take at x`multiplier`, before the victim's limit and the Inn bonus.

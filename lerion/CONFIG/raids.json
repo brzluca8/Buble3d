@@ -1,29 +1,91 @@
 {
-  "version": 1,
-  "_note": "Etapa 4.7. Atacurile lui Pufi și jafurile lui Pongo, offline, împotriva SATELOR FICTIVE ale jocului (nu jucători reali). Valorile sunt pentru satul 1 la x1; se înmulțesc cu multiplicatorul aruncării și cu factorul satului activ, apoi bonusul Hanului se aplică o singură dată, numai la câștigul atacatorului.",
-  "attack": {
-    "blocked_coins": 100,
-    "success_coins": 350
+ "version": 1,
+ "_note": "Etapa 4.7 / 4.7.3. ATAC (Pufi, scut, avarii) neschimbat. JAF (din 4.7.3 cu Pufi): minijocul cu trei tamburi (MONEDĂ, SAC, LINGOU) prezintă un rezultat stabilit și salvat înainte de animație. Valorile sunt pentru satul 1 la x1; se înmulțesc cu multiplicatorul aruncării și cu factorul satului activ, sunt limitate la monedele satului fictiv, apoi bonusul Hanului se aplică o singură dată, numai la câștigul atacatorului. Numai sate FICTIVE locale.",
+ "attack": {
+  "blocked_coins": 100,
+  "success_coins": 350
+ },
+ "heist": {
+  "_note": "Etapa 4.7.3: categoriile slotului. Valoarea așteptată la x1 (~540) păstrează economia jafului din 4.7 (~550: 250/600/1200 la 40/45/15%). Valori provizorii, echilibrate, de revizuit odată cu Etapa 4.8.",
+  "symbols": [
+   "coin",
+   "sack",
+   "bar"
+  ],
+  "symbol_names": {
+   "coin": "MONEDĂ",
+   "sack": "SAC",
+   "bar": "LINGOU"
   },
-  "heist": {
-    "outcomes": [
-      {"id": "small", "name": "Jaf mic", "coins": 250, "weight": 40},
-      {"id": "big", "name": "Jaf mare", "coins": 600, "weight": 45},
-      {"id": "jackpot", "name": "Jackpot", "coins": 1200, "weight": 15}
-    ]
-  },
-  "villages": {
-    "count": 6,
-    "_names_note": "Nume de sate ale jocului, nu persoane sau profiluri reale.",
-    "names": ["Satul Ciupercuța", "Valea Morcovilor", "Cătunul Fluierici", "Dealul Scorțișoarei", "Poiana Țopăilă", "Satul Gâdilici", "Lunca Năzdrăvanilor", "Cătunul Vântișor", "Satul Clopoțel", "Poiana Bufnițelor"],
-    "level_spread": [-1, 1],
-    "min_level": 1,
-    "shields_max": 3,
-    "coins_min": 4000,
-    "coins_per_level": 1500,
-    "regen_coins_per_hour": 800,
-    "repair_one_damage_hours": 6,
-    "shield_refill_hours": 8
-  },
-  "journal_limit": 30
+  "outcomes": [
+   {
+    "id": "jackpot",
+    "name": "JACKPOT",
+    "pattern": "three",
+    "symbol": "bar",
+    "coins": 1500,
+    "weight": 5
+   },
+   {
+    "id": "big",
+    "name": "Trei saci",
+    "pattern": "three",
+    "symbol": "sack",
+    "coins": 1000,
+    "weight": 10
+   },
+   {
+    "id": "medium",
+    "name": "Trei monede",
+    "pattern": "three",
+    "symbol": "coin",
+    "coins": 700,
+    "weight": 15
+   },
+   {
+    "id": "small",
+    "name": "Pereche",
+    "pattern": "pair",
+    "coins": 450,
+    "weight": 50
+   },
+   {
+    "id": "none",
+    "name": "Fără potrivire",
+    "pattern": "none",
+    "coins": 175,
+    "weight": 20,
+    "_note": "premiu de consolare"
+   }
+  ],
+  "candidates": 3
+ },
+ "villages": {
+  "count": 6,
+  "_names_note": "Nume de sate ale jocului, nu persoane sau profiluri reale.",
+  "names": [
+   "Satul Ciupercuța",
+   "Valea Morcovilor",
+   "Cătunul Fluierici",
+   "Dealul Scorțișoarei",
+   "Poiana Țopăilă",
+   "Satul Gâdilici",
+   "Lunca Năzdrăvanilor",
+   "Cătunul Vântișor",
+   "Satul Clopoțel",
+   "Poiana Bufnițelor"
+  ],
+  "level_spread": [
+   -1,
+   1
+  ],
+  "min_level": 1,
+  "shields_max": 3,
+  "coins_min": 4000,
+  "coins_per_level": 1500,
+  "regen_coins_per_hour": 800,
+  "repair_one_damage_hours": 6,
+  "shield_refill_hours": 8
+ },
+ "journal_limit": 30
 }

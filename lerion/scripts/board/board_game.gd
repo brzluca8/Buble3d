@@ -11,6 +11,7 @@ const LerikAnimator := preload("res://scripts/board/lerik_animator.gd")
 const LerikModel := preload("res://scripts/characters/lerik_model.gd")
 const PufiScene := preload("res://scenes/characters/pufi.tscn")
 const PufiFlight := preload("res://scripts/characters/pufi_flight_controller.gd")
+const HeistDirector := preload("res://scripts/heist/heist_director.gd")
 ## Etapa 4.7.2: Pufi's size on the board (the model is 1.7 m; the castle is 8.7 m tall).
 const PUFI_SCALE := 1.1
 const EnvironmentLife := preload("res://scripts/board/environment_life.gd")
@@ -75,6 +76,8 @@ var idle_age := 0.0
 var rare_joy := false
 ## Etapa 4.7.2: the ambient Pufi flying round the castle (presentation only).
 var pufi_flight: PufiFlight
+## Etapa 4.7.3: Pufi's heist (choose a village, fly there, the slot room, fly back).
+var heist: HeistDirector
 
 
 func _open_game() -> RefCounted:
@@ -128,6 +131,10 @@ func _connect_mode() -> void:
 	life.setup(village,$Ambient,$Castel,$Fantana,[$Vegetatie,$Gradina])
 	life.configure(hud.prefs.quality,hud.prefs.reduced)
 	_add_ambient_pufi()
+	heist = HeistDirector.new()
+	heist.name = "JafulLuiPufi"
+	add_child(heist)
+	heist.setup(self)
 	cameo_rng.randomize()
 	camera.occluders = _building_bounds()
 	animator.reduced = hud.prefs.reduced
@@ -383,9 +390,9 @@ func _action_tile(landing: Dictionary) -> void:
 	sounds.play_event("crystal_pulse" if attack else "click")
 	var pending: Dictionary = game.pending_action()
 	var where := str(game.action_village().get("name",""))
-	var text := ("ATAC · x%d\nPufi zboară spre %s" if attack else "JAF · x%d\nPongo pornește spre %s") % [int(pending.get("multiplier",1)),where]
+	var text := ("ATAC · x%d\nPufi zboară spre %s" % [int(pending.get("multiplier",1)),where]) if attack else ("JAF · x%d\nPufi pleacă la jaf" % int(pending.get("multiplier",1)))
 	hud.show_landing(text,camera,pawn.global_position + Vector3.UP*2.13,"")
-	hud.react("pufi" if attack else "pongo","La atac!" if attack else "La jaf!")
+	hud.react("pufi","La atac!" if attack else "La jaf!")
 	get_tree().create_timer(1.1 if not hud.prefs.reduced else 0.4).timeout.connect(func() -> void:
 		if is_inside_tree() and not game.busy:
 			open_raid())
@@ -1090,7 +1097,7 @@ func debug_dice() -> void:
 # The save decides everything (resolve_action) before any effect; this side only presents the receipt.
 
 func raid_active() -> bool:
-	return raid_stage != null and raid_stage.active
+	return (raid_stage != null and raid_stage.active) or (heist != null and heist.active())
 
 
 func _raid_hud(on: bool) -> void:
@@ -1106,6 +1113,11 @@ func open_raid() -> void:
 	if game.state.is_empty() or game.busy or raid_active() or game.pending_action().is_empty():
 		return
 	if wheel_open() or event_screen.is_open() or (chest_screen != null and (chest_screen.is_open() or cards_screen.is_open())):
+		return
+	# Etapa 4.7.3: the heist is Pufi's (choose a village, the castle, the slot); the attack is unchanged.
+	if str(game.pending_action().kind) == "heist":
+		_deselect()
+		heist.begin()
 		return
 	var target: Dictionary = game.action_village()
 	if target.is_empty():
@@ -1164,7 +1176,7 @@ func _raid_done(id: int) -> void:
 func _raid_later() -> void:
 	var attack: bool = str(game.pending_action().get("kind","attack")) == "attack"
 	_leave_raid()
-	message.text = "Pufi așteaptă: apasă ATACĂ" if attack else "Pongo așteaptă: apasă JEFUIEȘTE"
+	message.text = "Pufi așteaptă: apasă ATACĂ" if attack else "Pufi așteaptă: apasă JEFUIEȘTE"
 
 
 func _leave_raid() -> void:
@@ -1183,6 +1195,9 @@ func _recover_raid() -> void:
 	if game.busy or raid_active():
 		return
 	var done: Dictionary = game.unpresented_action()
+	if not done.is_empty() and str(done.kind) == "heist" and done.has("reels"):
+		heist.resume_paid(done)
+		return
 	if not done.is_empty():
 		var target: Dictionary = Raids.find_village(game.state,str(done.village_id))
 		_raid_hud(true)
