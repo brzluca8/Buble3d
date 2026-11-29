@@ -1,12 +1,12 @@
 extends Node
-## Character Animation Controller for Lerik. Presentation only: it never reads or changes the save.
+## Character Animation Controller for Lerik (Etapa 4.7.1: adapted to the model rebuilt after the reference sheet). Presentation only: it never reads or changes the save.
 ##
 ## Layers, evaluated every frame and written to the rigid-part rig (lerik_pose.gd):
 ##   1. base state     IDLE (breathing, looking around), WATCH (ready stance, eyes on the dice),
 ##                     RUN (stride cycle locked to distance travelled, lean, final jump)
 ##   2. one-shot clip  keyframed poses authored as data in CLIPS (landing, joy, comic reactions,
 ##                     idle fidgets), blended in and out; can be interrupted at any time
-##   3. secondary      damped springs on backpack, ears, tail and scarf, driven by the real
+##   3. secondary      damped springs on ears, tail and the bandana point, driven by the real
 ##                     acceleration of the body, so every jump and stop moves them naturally
 ##   4. face           automatic blinking (sometimes a double blink)
 ## This is not skeletal animation: Lerik's model has no skeleton. A skinned model with the same
@@ -14,70 +14,90 @@ extends Node
 signal clip_finished(name: String)
 enum State { IDLE, WATCH, RUN }
 const BASE_LIFT := 0.02
+## Run leg swing (rad). One step covers 0.45 m on the board; with the hip at 0.516 m (x1.2 scale) a
+## swing of ±0.45 sweeps the foot ~0.45 m, so the feet keep pace with the ground (no skating).
+const LEG_SWING := 0.45
+## Watch-the-dice ready bounce: a calm 1 Hz sway (no continuous trembling).
+const WATCH_BOUNCE := 6.3
 ## Clips: name -> [duration, [[time, pose], ...]]. Missing joints are neutral. Times are seconds.
 const CLIPS := {
 	"land": [0.5, [
-		[0.0, {"squash": 0.24, "leg_l": 0.35, "leg_r": 0.35, "raise_l": 0.5, "raise_r": 0.5, "head_pitch": 0.22, "lean": 0.12}],
-		[0.09, {"squash": 0.1, "leg_l": 0.15, "leg_r": 0.15, "raise_l": 0.7, "raise_r": 0.7}],
-		[0.2, {"squash": -0.07, "lift": 0.2, "raise_l": 1.3, "raise_r": 1.3, "arm_l": -0.3, "arm_r": -0.3, "head_pitch": -0.18, "leg_l": -0.25, "leg_r": -0.25}],
-		[0.33, {"squash": 0.0, "lift": 0.24, "raise_l": 1.5, "raise_r": 1.5, "head_pitch": -0.2, "twist": 0.0}],
-		[0.43, {"squash": 0.1, "lift": 0.0, "raise_l": 0.4, "raise_r": 0.4}],
+		[0.0, {"squash": 0.22, "leg_l": 0.32, "leg_r": 0.32, "raise_l": 0.46, "raise_r": 0.46, "head_pitch": 0.2, "lean": 0.1, "lid": 0.4, "ear_back": 0.2}],
+		[0.09, {"squash": 0.1, "leg_l": 0.14, "leg_r": 0.14, "raise_l": 0.66, "raise_r": 0.66, "lid": 0.2}],
+		[0.2, {"squash": -0.07, "lift": 0.18, "raise_l": 1.24, "raise_r": 1.24, "arm_l": -0.3, "arm_r": -0.3, "head_pitch": -0.16, "leg_l": -0.22, "leg_r": -0.22, "brow_l": 0.5, "brow_r": 0.5, "ear_back": -0.2}],
+		[0.33, {"squash": 0.0, "lift": 0.22, "raise_l": 1.44, "raise_r": 1.44, "head_pitch": -0.18, "brow_l": 0.5, "brow_r": 0.5}],
+		[0.43, {"squash": 0.08, "lift": 0.0, "raise_l": 0.4, "raise_r": 0.4}],
 		[0.5, {}]]],
 	"land_big": [0.9, [
-		[0.0, {"squash": 0.28, "leg_l": 0.4, "leg_r": 0.4, "raise_l": 0.5, "raise_r": 0.5, "head_pitch": 0.25, "lean": 0.14}],
-		[0.12, {"squash": 0.16, "leg_l": 0.3, "leg_r": 0.3, "head_pitch": 0.1}],
-		[0.3, {"squash": -0.1, "lift": 0.46, "twist": 3.14, "raise_l": 2.4, "raise_r": 2.4, "leg_l": -0.5, "leg_r": -0.5, "ear_back": 0.3, "head_pitch": -0.25}],
-		[0.5, {"squash": -0.04, "lift": 0.52, "twist": 6.283, "raise_l": 2.6, "raise_r": 2.6, "leg_l": -0.4, "leg_r": -0.4, "head_pitch": -0.3}],
-		[0.62, {"squash": 0.18, "lift": 0.0, "twist": 6.283, "raise_l": 1.0, "raise_r": 2.4, "arm_r": -0.6, "leg_l": 0.3, "leg_r": 0.3}],
-		[0.76, {"squash": -0.03, "lift": 0.05, "twist": 6.283, "raise_r": 2.7, "arm_r": -0.9, "head_pitch": -0.15}],
+		[0.0, {"squash": 0.26, "leg_l": 0.38, "leg_r": 0.38, "raise_l": 0.5, "raise_r": 0.5, "head_pitch": 0.22, "lean": 0.12, "lid": 0.5}],
+		[0.12, {"squash": 0.15, "leg_l": 0.28, "leg_r": 0.28, "head_pitch": 0.08, "eye_wide": 0.6, "brow_l": 0.6, "brow_r": 0.6}],
+		[0.3, {"squash": -0.1, "lift": 0.44, "twist": 3.14, "raise_l": 2.4, "raise_r": 2.4, "leg_l": -0.5, "leg_r": -0.5, "ear_back": -0.35, "head_pitch": -0.24, "mouth": 0.25, "eye_wide": 1.0, "brow_l": 1.0, "brow_r": 1.0}],
+		[0.5, {"happy_eyes": 1.0, "squash": -0.04, "lift": 0.5, "twist": 6.283, "raise_l": 2.6, "raise_r": 2.6, "leg_l": -0.4, "leg_r": -0.4, "head_pitch": -0.28, "mouth": 0.25, "eye_wide": 1.0, "brow_l": 1.0, "brow_r": 1.0, "ear_back": -0.3}],
+		[0.62, {"squash": 0.17, "lift": 0.0, "twist": 6.283, "raise_l": 1, "raise_r": 2.4, "arm_r": -0.6, "leg_l": 0.3, "leg_r": 0.35, "eye_wide": 0.6, "brow_l": 0.7, "brow_r": 0.7}],
+		[0.76, {"squash": -0.03, "lift": 0.05, "twist": 6.283, "raise_r": 2.7, "arm_r": -0.9, "head_pitch": -0.14, "brow_l": 0.6, "brow_r": 0.6, "lid": 0.3}],
 		[0.9, {"twist": 6.283}]]],
 	"pass_cheer": [0.42, [
-		[0.0, {}], [0.12, {"raise_l": 1.6, "raise_r": 1.6, "head_pitch": -0.2, "ear_back": -0.2}], [0.3, {"raise_l": 1.4, "raise_r": 1.4}], [0.42, {}]]],
+		[0.0, {}], [0.12, {"happy_eyes": 0.9, "raise_l": 1.6, "raise_r": 1.6, "head_pitch": -0.2, "ear_back": -0.2, "brow_l": 0.6, "brow_r": 0.6}],
+		[0.3, {"raise_l": 1.4, "raise_r": 1.4, "brow_l": 0.4, "brow_r": 0.4}], [0.42, {}]]],
 	"wow": [0.38, [
-		[0.0, {}], [0.08, {"squash": 0.1, "leg_l": 0.2, "leg_r": 0.2}],
-		[0.2, {"lift": 0.18, "squash": -0.06, "raise_l": 2.0, "raise_r": 2.0, "head_pitch": -0.25, "ear_back": -0.3}],
-		[0.32, {"squash": 0.06, "raise_l": 1.2, "raise_r": 1.2}], [0.38, {}]]],
+		[0.0, {}], [0.08, {"squash": 0.1, "leg_l": 0.2, "leg_r": 0.2, "eye_wide": 0.6}],
+		[0.2, {"lift": 0.18, "squash": -0.06, "raise_l": 2, "raise_r": 2, "head_pitch": -0.25, "ear_back": -0.3, "mouth": 0.15, "eye_wide": 1.0, "brow_l": 1.0, "brow_r": 1.0}],
+		[0.32, {"squash": 0.06, "raise_l": 1.2, "raise_r": 1.2, "eye_wide": 0.5, "brow_l": 0.6, "brow_r": 0.6}], [0.38, {}]]],
 	"hmm": [0.4, [
-		[0.0, {}], [0.15, {"head_roll": 0.32, "head_yaw": 0.15, "raise_r": 1.6, "arm_r": -1.2, "ear_r": 0.3}],
-		[0.3, {"head_roll": 0.3, "raise_r": 1.5, "arm_r": -1.1, "ear_r": 0.25}], [0.4, {}]]],
-	"nod": [0.3, [[0.0, {}], [0.1, {"head_pitch": 0.25}], [0.2, {"head_pitch": -0.05}], [0.3, {}]]],
+		[0.0, {}], [0.15, {"head_roll": 0.2, "head_pitch": 0.15, "raise_r": 2.2, "arm_r": -0.7, "cross_r": 1.1, "reach_r": 0.5, "ear_r": 0.3, "look_x": 0.5, "look_y": 0.6, "mouth": -0.55}],
+		[0.3, {"head_roll": 0.18, "head_pitch": 0.15, "raise_r": 2.2, "arm_r": -0.7, "cross_r": 1.1, "reach_r": 0.5, "ear_r": 0.25, "look_x": 0.5, "look_y": 0.6, "mouth": -0.55}], [0.4, {}]]],
+	"nod": [0.3, [[0.0, {}], [0.1, {"head_pitch": 0.25, "lid": 0.4}], [0.2, {"head_pitch": -0.05}], [0.3, {}]]],
 	"surprise": [0.8, [
-		[0.0, {}], [0.07, {"lift": 0.16, "shift_z": -0.08, "squash": -0.12, "raise_l": 2.2, "raise_r": 2.2, "ear_back": -0.4, "head_pitch": -0.3, "blink": 0.0}],
-		[0.2, {"lift": 0.12, "shift_z": -0.1, "raise_l": 2.0, "raise_r": 2.0, "ear_back": -0.4, "head_pitch": -0.25}],
-		[0.34, {"lift": 0.0, "squash": 0.08, "shift_z": -0.1, "raise_l": 1.2, "raise_r": 1.2}],
-		[0.55, {"shift_z": -0.05, "head_roll": 0.1, "raise_l": 0.3, "raise_r": 0.3}], [0.8, {}]]],
+		[0.0, {}], [0.07, {"lift": 0.15, "shift_z": -0.08, "squash": -0.12, "raise_l": 2, "raise_r": 2, "arm_l": -0.4, "arm_r": -0.4, "ear_back": -0.45, "head_pitch": -0.3, "eye_wide": 1.0, "mouth_round": 1.0, "mouth": 0.25, "brow_l": 1.0, "brow_r": 1.0}],
+		[0.2, {"lift": 0.11, "shift_z": -0.1, "raise_l": 1.9, "raise_r": 1.9, "arm_l": -0.4, "arm_r": -0.4, "ear_back": -0.45, "head_pitch": -0.24, "eye_wide": 1.0, "mouth_round": 1.0, "mouth": 0.15, "brow_l": 1.0, "brow_r": 1.0}],
+		[0.34, {"lift": 0.0, "squash": 0.08, "shift_z": -0.1, "raise_l": 1.1, "raise_r": 1.1, "eye_wide": 0.7, "mouth_round": 0.6, "brow_l": 0.8, "brow_r": 0.8}],
+		[0.55, {"shift_z": -0.05, "head_roll": 0.1, "raise_l": 0.3, "raise_r": 0.3, "eye_wide": 0.3, "brow_l": 0.4, "brow_r": 0.4}], [0.8, {}]]],
 	"confused": [1.0, [
-		[0.0, {}], [0.18, {"head_roll": 0.48, "ear_l": 0.55, "ear_r": -0.2, "raise_r": 2.4, "arm_r": -0.6, "lean": -0.04, "roll": 0.06}],
-		[0.34, {"head_roll": 0.42, "ear_l": 0.55, "raise_r": 2.6, "arm_r": -0.8, "head_yaw": 0.14, "roll": 0.06}],
-		[0.5, {"head_roll": 0.48, "ear_l": 0.55, "raise_r": 2.4, "arm_r": -0.6, "head_yaw": -0.12, "roll": 0.06}],
-		[0.66, {"head_roll": 0.44, "ear_l": 0.5, "raise_r": 2.6, "arm_r": -0.8, "roll": 0.05}],
-		[0.84, {"head_roll": 0.1, "raise_r": 0.5}], [1.0, {}]]],
+		[0.0, {}], [0.18, {"head_roll": 0.2, "head_pitch": 0.15, "ear_l": 0.5, "ear_r": -0.2, "raise_r": 2.2, "arm_r": -0.7, "cross_r": 1.1, "reach_r": 0.5, "lean": -0.04, "roll": 0.05, "look_x": -0.5, "look_y": 0.8, "mouth": -0.6}],
+		[0.34, {"head_roll": 0.2, "head_pitch": 0.15, "ear_l": 0.5, "raise_r": 2.2, "arm_r": -0.7, "cross_r": 1.1, "reach_r": 0.5, "head_yaw": 0.12, "roll": 0.05, "look_x": 0.5, "look_y": 0.8, "mouth": -0.6}],
+		[0.5, {"head_roll": 0.22, "head_pitch": 0.15, "ear_l": 0.5, "raise_r": 2.2, "arm_r": -0.7, "cross_r": 1.1, "reach_r": 0.5, "head_yaw": -0.1, "roll": 0.05, "look_x": -0.5, "look_y": 0.8, "mouth": -0.6}],
+		[0.66, {"head_roll": 0.2, "head_pitch": 0.15, "ear_l": 0.45, "raise_r": 2.2, "arm_r": -0.7, "cross_r": 1.1, "reach_r": 0.5, "roll": 0.04, "look_y": 0.8, "mouth": -0.6}],
+		[0.84, {"head_roll": 0.06}], [1.0, {}]]],
 	"wobble": [1.0, [
-		[0.0, {}], [0.1, {"roll": 0.22, "raise_l": 1.8, "raise_r": 0.3, "leg_r": -0.3, "shift_x": 0.05, "head_roll": -0.2}],
-		[0.24, {"roll": -0.26, "raise_l": 0.3, "raise_r": 1.9, "leg_l": -0.3, "shift_x": -0.06, "head_roll": 0.25, "ear_l": 0.3}],
-		[0.38, {"roll": 0.18, "raise_l": 1.6, "raise_r": 0.4, "leg_r": -0.25, "shift_x": 0.04, "head_roll": -0.15}],
+		[0.0, {}], [0.1, {"roll": 0.22, "raise_l": 1.8, "raise_r": 0.3, "leg_r": -0.3, "shift_x": 0.05, "head_roll": -0.2, "eye_wide": 0.6, "brow_l": 0.6, "brow_r": 0.6}],
+		[0.24, {"roll": -0.26, "raise_l": 0.3, "raise_r": 1.9, "leg_l": -0.3, "shift_x": -0.06, "head_roll": 0.25, "ear_l": 0.3, "eye_wide": 0.8, "brow_l": 0.8, "brow_r": 0.8}],
+		[0.38, {"roll": 0.18, "raise_l": 1.6, "raise_r": 0.4, "leg_r": -0.25, "shift_x": 0.04, "head_roll": -0.15, "eye_wide": 0.6}],
 		[0.52, {"roll": -0.1, "raise_l": 0.6, "raise_r": 1.2, "squash": 0.06}],
-		[0.66, {"squash": 0.14, "lift": 0.0, "raise_l": 0.9, "raise_r": 0.9}],
-		[0.8, {"squash": -0.05, "lift": 0.08, "raise_l": 1.6, "raise_r": 0.2, "head_pitch": -0.15}], [1.0, {}]]],
+		[0.66, {"squash": 0.14, "lift": 0.0, "raise_l": 0.9, "raise_r": 0.9, "lid": 0.4}],
+		[0.8, {"squash": -0.05, "lift": 0.08, "raise_l": 1.6, "raise_r": 0.2, "head_pitch": -0.15, "brow_l": 0.4, "brow_r": 0.4}], [1.0, {}]]],
 	"look_around": [2.4, [
-		[0.0, {}], [0.4, {"head_yaw": -0.75, "head_pitch": -0.06, "ear_l": -0.15, "twist": -0.12}],
-		[1.0, {"head_yaw": -0.7, "head_pitch": -0.05, "twist": -0.1}],
-		[1.45, {"head_yaw": 0.75, "head_pitch": -0.08, "ear_r": 0.15, "twist": 0.12}],
-		[2.0, {"head_yaw": 0.7, "twist": 0.1}], [2.4, {}]]],
+		[0.0, {}], [0.4, {"head_yaw": -0.7, "head_pitch": -0.06, "ear_l": -0.15, "twist": -0.12, "look_x": -0.8, "brow_l": 0.2}],
+		[1.0, {"head_yaw": -0.66, "head_pitch": -0.05, "twist": -0.1, "look_x": -0.7, "brow_l": 0.2}],
+		[1.45, {"head_yaw": 0.7, "head_pitch": -0.08, "ear_r": 0.15, "twist": 0.12, "look_x": 0.8, "brow_r": 0.2}],
+		[2.0, {"head_yaw": 0.66, "twist": 0.1, "look_x": 0.7}], [2.4, {}]]],
 	"goggles": [1.4, [
-		[0.0, {}], [0.25, {"raise_r": 2.4, "raise_l": 2.4, "arm_r": -0.5, "arm_l": -0.5, "head_pitch": -0.08}],
-		[0.45, {"raise_r": 2.6, "raise_l": 2.6, "arm_r": -0.6, "arm_l": -0.6, "goggles": 1.0, "head_pitch": -0.15, "blink": 1.0}],
-		[0.8, {"raise_r": 2.5, "raise_l": 2.5, "arm_r": -0.55, "arm_l": -0.55, "goggles": 0.85, "head_roll": 0.08}],
-		[1.05, {"raise_r": 2.2, "raise_l": 2.2, "goggles": 0.0, "squash": 0.05}], [1.4, {}]]],
-	"hitch_pack": [0.9, [
-		[0.0, {}], [0.2, {"lift": 0.05, "squash": -0.04, "pack_lift": 0.07, "raise_l": 0.6, "raise_r": 0.6, "arm_l": 0.4, "arm_r": 0.4}],
-		[0.36, {"squash": 0.06, "pack_lift": -0.02, "roll": 0.06}], [0.55, {"roll": -0.05}], [0.9, {}]]],
+		[0.0, {}],
+		[0.25, {"raise_l": 2.4, "raise_r": 2.4, "arm_l": -0.5, "arm_r": -0.5, "cross_l": 0.3, "cross_r": 0.3, "reach_l": 0.3, "reach_r": 0.3, "head_pitch": -0.08, "brow_l": 0.5, "brow_r": 0.5}],
+		[0.45, {"raise_l": 2.6, "raise_r": 2.6, "arm_l": -0.6, "arm_r": -0.6, "cross_l": 0.4, "cross_r": 0.4, "reach_l": 0.5, "reach_r": 0.5, "goggles": 1.0, "head_pitch": -0.15, "blink": 1.0}],
+		[0.8, {"raise_l": 2.5, "raise_r": 2.5, "arm_l": -0.55, "arm_r": -0.55, "cross_l": 0.4, "cross_r": 0.4, "reach_l": 0.5, "reach_r": 0.5, "goggles": 0.85, "head_roll": 0.08, "mouth": 0.2, "brow_l": 0.6, "brow_r": 0.6}],
+		[1.05, {"raise_l": 2.2, "raise_r": 2.2, "reach_l": 0.2, "reach_r": 0.2, "goggles": 0.0, "squash": 0.05, "happy_eyes": 0.8, "mouth": 0.2}], [1.4, {}]]],
+	"adjust_scarf": [1.1, [
+		[0.0, {}],
+		[0.25, {"raise_l": 1.0, "arm_l": -1.5, "cross_l": 0.7, "reach_l": 0.25, "raise_r": 1.0, "arm_r": -1.5, "cross_r": 0.7, "reach_r": 0.25, "head_pitch": 0.22, "lid": 0.5, "look_y": -0.8, "mouth": -0.6}],
+		[0.45, {"raise_l": 1.1, "arm_l": -1.6, "cross_l": 0.75, "reach_l": 0.25, "raise_r": 0.9, "arm_r": -1.4, "cross_r": 0.65, "reach_r": 0.25, "head_pitch": 0.24, "lid": 0.5, "look_y": -0.8, "lift": 0.02, "mouth": -0.6, "scarf": 0.25}],
+		[0.62, {"raise_l": 0.9, "arm_l": -1.4, "cross_l": 0.65, "reach_l": 0.25, "raise_r": 1.1, "arm_r": -1.6, "cross_r": 0.75, "reach_r": 0.25, "head_pitch": 0.24, "lid": 0.5, "look_y": -0.8, "squash": -0.04, "mouth": -0.6, "scarf": -0.2}],
+		[0.85, {"head_pitch": -0.1, "brow_l": 0.3, "brow_r": 0.3, "squash": 0.04, "happy_eyes": 0.6}], [1.1, {}]]],
 	"stretch": [1.6, [
-		[0.0, {}], [0.4, {"raise_l": 2.8, "raise_r": 2.8, "lean": -0.12, "squash": -0.08, "head_pitch": -0.35, "blink": 1.0}],
-		[0.95, {"raise_l": 2.85, "raise_r": 2.85, "lean": -0.14, "squash": -0.09, "head_pitch": -0.38, "blink": 1.0}],
-		[1.25, {"raise_l": 0.4, "raise_r": 0.4, "squash": 0.04}], [1.6, {}]]],
+		[0.0, {}], [0.4, {"raise_l": 2.8, "raise_r": 2.8, "lean": -0.12, "squash": -0.08, "head_pitch": -0.35, "blink": 1.0, "mouth": 0.25, "brow_l": -0.3, "brow_r": -0.3}],
+		[0.95, {"raise_l": 2.86, "raise_r": 2.86, "lean": -0.14, "squash": -0.09, "head_pitch": -0.38, "blink": 1.0, "mouth": 0.15}],
+		[1.25, {"raise_l": 0.4, "raise_r": 0.4, "squash": 0.04, "lid": 0.4}], [1.6, {}]]],
 }
-const IDLE_CLIPS := ["look_around", "goggles", "hitch_pack", "stretch"]
+## Facial expressions (pose keys of the face only), for presentation code and the showcase.
+const EXPRESSIONS := {
+	"neutral": {},
+	"happy": {"mouth": 0.15, "eye_wide": 0.3, "look_y": 0.2, "brow_l": 0.35, "brow_r": 0.35},
+	"delighted": {"happy_eyes": 1.0, "mouth": 0.25, "brow_l": 0.5, "brow_r": 0.5, "ear_back": -0.2},
+	"surprised": {"eye_wide": 1.0, "mouth": 0.1, "mouth_round": 1.0, "brow_l": 1.0, "brow_r": 1.0, "ear_back": -0.3},
+	"confused": {"brow_l": 0.9, "brow_r": -0.5, "brow_tilt": -0.3, "look_x": -0.5, "look_y": 0.8, "mouth": -0.6, "mouth_round": 0.5},
+	"focus": {"brow_tilt": 0.6, "brow_l": -0.3, "brow_r": -0.3, "lid": 0.35, "mouth": -0.65},
+	"wink": {"wink_r": 1.0, "mouth": 0.15, "brow_r": -0.3, "brow_l": 0.4, "head_roll": 0.08},
+}
+const IDLE_CLIPS := ["look_around", "goggles", "adjust_scarf", "stretch"]
 
 var pawn: Node3D
 var rig: Node3D
@@ -102,7 +122,7 @@ var reduced := false
 var intensity := 1.0
 var rng := RandomNumberGenerator.new()
 # Secondary motion: value and velocity per channel.
-var spring := {"pack_pitch": Vector2.ZERO, "pack_roll": Vector2.ZERO, "ear_l": Vector2.ZERO, "ear_r": Vector2.ZERO,
+var spring := {"ear_l": Vector2.ZERO, "ear_r": Vector2.ZERO,
 	"ear_back": Vector2.ZERO, "tail_pitch": Vector2.ZERO, "tail_yaw": Vector2.ZERO, "scarf": Vector2.ZERO}
 var last_world := Vector3.ZERO
 var last_velocity := Vector3.ZERO
@@ -211,6 +231,10 @@ func settle() -> void:
 	for key: String in spring:
 		spring[key] = Vector2.ZERO
 	has_history = false
+	# Polish: an interrupted blink never stays half-closed.
+	blink = 0.0
+	blink_timer = maxf(blink_timer,0.8)
+	double_blink = false
 	_write(_idle_pose())
 
 
@@ -252,16 +276,18 @@ func _idle_pose() -> Dictionary:
 	return {"lift": 0.004 + 0.012*breath, "lean": 0.012*breath, "twist": 0.02*look,
 		"arm_l": -0.04*breath - 0.02, "arm_r": 0.04*breath - 0.02, "raise_l": 0.04, "raise_r": 0.04,
 		"leg_l": 0.03*breath, "leg_r": -0.03*breath, "head_yaw": 0.25*look, "head_pitch": 0.01*(breath + 1.0),
-		"head_roll": 0.004*breath, "ear_l": 0.04*sin(age*0.6), "ear_r": -0.04*sin(age*0.7 + 1.0)}
+		"head_roll": 0.004*breath, "ear_l": 0.04*sin(age*0.6), "ear_r": -0.04*sin(age*0.7 + 1.0),
+		"look_x": 0.45*look, "brow_l": 0.05*breath, "brow_r": 0.05*breath}
 
 
 func _watch_pose() -> Dictionary:
 	var local := pawn.to_local(watch_target)
 	var yaw := clampf(atan2(local.x,local.z),-1.1,1.1)
-	var bounce := sin(age*13.0)
-	return {"lift": 0.01 + 0.012*absf(bounce), "squash": 0.05 + 0.02*bounce, "lean": 0.1, "twist": yaw*0.35,
+	var bounce := sin(age*WATCH_BOUNCE)
+	return {"lift": 0.01 + 0.008*absf(bounce), "squash": 0.05 + 0.012*bounce, "lean": 0.1, "twist": yaw*0.35,
 		"head_yaw": yaw*0.65, "head_pitch": 0.18, "raise_l": 0.35, "raise_r": 0.35, "arm_l": -0.55, "arm_r": -0.55,
-		"leg_l": 0.25, "leg_r": 0.25, "ear_back": -0.15}
+		"leg_l": 0.25, "leg_r": 0.25, "ear_back": -0.15, "ear_l": 0.03*bounce, "ear_r": -0.03*bounce,
+		"look_x": clampf(yaw*0.9,-1.0,1.0), "look_y": -0.55, "brow_tilt": 0.5, "brow_l": -0.2, "brow_r": -0.2, "lid": 0.3, "mouth": -0.55}
 
 
 func _run_pose() -> Dictionary:
@@ -271,10 +297,10 @@ func _run_pose() -> Dictionary:
 	var stride := sin(TAU*phase)
 	var contact := absf(cos(TAU*phase))
 	var pose := {"lift": 0.075*(1.0 - contact), "squash": 0.05*contact - 0.03, "lean": 0.17*intensity + 0.02,
-		"roll": -smooth_bank*0.32, "twist": 0.06*stride, "arm_l": -stride*0.95, "arm_r": stride*0.95,
-		"raise_l": 0.18, "raise_r": 0.18, "leg_l": stride*0.85, "leg_r": -stride*0.85,
+		"roll": -smooth_bank*0.32, "twist": 0.06*stride, "arm_l": -stride*0.85, "arm_r": stride*0.85, "raise_l": 0.15, "raise_r": 0.15,
+		"leg_l": stride*LEG_SWING, "leg_r": -stride*LEG_SWING,
 		"head_pitch": -0.05 + 0.04*contact, "head_roll": -0.04*stride + smooth_bank*0.25, "head_yaw": smooth_bank*0.6,
-		"ear_back": 0.12}
+		"ear_back": 0.12 + 0.1*contact, "look_x": clampf(smooth_bank*1.2,-1.0,1.0), "brow_l": 0.2, "brow_r": 0.2}
 	# The last tile is a jump: short crouch, take-off, tucked flight, and the landing clip follows.
 	var p := travelled - (final - 1.0)
 	if p > 0.0:
@@ -364,8 +390,7 @@ func _secondary(delta: float, pose: Dictionary) -> void:
 	smooth_accel = smooth_accel.lerp(accel,1.0 - exp(-delta*12.0))
 	var local := pawn.global_basis.inverse()*smooth_accel
 	var speed := (pawn.global_basis.inverse()*velocity).z
-	var forces := {"pack_pitch": -local.z*0.010 + local.y*0.004, "pack_roll": -local.x*0.008,
-		"ear_l": -local.y*0.004, "ear_r": -local.y*0.004, "ear_back": local.z*0.006,
+	var forces := {"ear_l": -local.y*0.004, "ear_r": -local.y*0.004, "ear_back": local.z*0.006,
 		"tail_pitch": -local.z*0.008 - local.y*0.006, "tail_yaw": -local.x*0.012, "scarf": -local.z*0.006}
 	var rest := {"scarf": clampf(-speed*0.22,-0.9,0.2)}
 	# Fixed sub-steps keep the springs stable and identical at 30, 60 or 120 FPS.

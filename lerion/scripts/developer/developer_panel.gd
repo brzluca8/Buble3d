@@ -981,6 +981,12 @@ func _moments(col: Node) -> void:
 		button(clips2,clip,func() -> void:
 			close_panel()
 			map.animator.play(clip))
+	# Etapa 4.7.1: the bandana replaces the old backpack fidget.
+	var clips3 := row(col)
+	for clip in ["adjust_scarf","look_around","land"]:
+		button(clips3,clip,func() -> void:
+			close_panel()
+			map.animator.play(clip))
 	button(col,"Pufi strănută lângă Lerik",func() -> void:
 		close_panel()
 		map.pufi_cameo())

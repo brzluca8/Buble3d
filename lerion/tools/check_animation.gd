@@ -49,14 +49,20 @@ func models_and_clips() -> void:
 	var names := []
 	for part in lerik.get_children():
 		names.append(str(part.name))
-	for name in ["Trunchi","Cap","Ochi","Ochelari","UrecheStanga","UrecheDreapta","Rucsac","Coada","Esarfa","CapatEsarfa","PiciorStang","PiciorDrept","BratStang","BratDrept"]:
+	# Etapa 4.7.1: Lerik rebuilt after the reference sheet, without the backpack; the animated face
+	# (eyes, pupils, lids, brows, open mouth) and the bandana point are separate parts.
+	for name in ["Trunchi","Cap","Ochi","Pupile","PleoapaStanga","PleoapaDreapta","GuraDeschisa","Ochelari",
+			"UrecheStanga","UrecheDreapta","Coada","CapatEsarfa","PiciorStang","PiciorDrept","BratStang","BratDrept"]:
 		check(name in names,"Lerik are piesa " + name)
+	check(not "Rucsac" in names,"Lerik nu mai are rucsac")
 	lerik.set_script(load("res://scripts/board/lerik_pose.gd"))
 	root.add_child(lerik)
 	var before := {}
-	for name in ["UrecheStanga","Ochi","Ochelari","Rucsac","Coada","CapatEsarfa"]:
+	# Compared with the rig's neutral pose (the resting lids are not the raw geometry).
+	lerik.apply({})
+	for name in ["UrecheStanga","Ochi","Ochelari","Coada","CapatEsarfa","GuraDeschisa"]:
 		before[name] = lerik.part(name).transform
-	lerik.apply({"ear_l": 0.4, "blink": 1.0, "goggles": 1.0, "pack_pitch": 0.3, "tail_pitch": 0.4, "scarf": 0.5})
+	lerik.apply({"ear_l": 0.4, "blink": 1.0, "goggles": 1.0, "eye_wide": 1.0, "tail_pitch": 0.4, "scarf": 0.5, "mouth": -0.5})
 	for name: String in before:
 		check(not lerik.part(name).transform.is_equal_approx(before[name]),"Piesa se mișcă: " + name)
 	lerik.apply({})
@@ -103,7 +109,9 @@ func animator_states(map: Node) -> void:
 		swing = maxf(swing,absf(float(pose.leg_l)))
 		if step > 5.3:
 			top = maxf(top,float(pose.lift))
-	check(swing > 0.6,"Pas de alergare cu balans al picioarelor")
+	# Etapa 4.7.1: the rebuilt Lerik has longer legs; the swing is recalibrated (±0.45 rad) so the foot
+	# sweep matches the 0.45 m step on the board (check_lerik_v471 verifies the match).
+	check(swing > 0.4,"Pas de alergare cu balans al picioarelor")
 	check(top > 0.3,"Săritură pe ultima căsuță")
 	anim.land("big",7)
 	check(anim.clip == "land_big" or anim.clip in ["wobble","surprise","confused"],"Aterizare cu bucurie")

@@ -19,7 +19,7 @@ XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --script tools/check_
 # suitele: check_board, check_board_polish, check_board_rewards, check_crystal, check_developer,
 # check_map, check_premium, check_village_flow, check_super_crystal, check_energy_events,
 # check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45,
-# check_raids_v47
+# check_raids_v47, check_lerik_v471
 XDG_DATA_HOME=$(mktemp -d) godot --headless --script tools/sim_economy_v45.gd   # simularea economiei
 python3 tools/build_characters.py   # regenerează Lerik, Pongo, Pufi și cuferele 3D (Etapa 4.2)
 python3 tools/build_board_audio.py  # regenerează sunetele
@@ -45,3 +45,6 @@ Super Cristalul încărcat numai cu MAGIE (plafon 200), trei roți (Albastră 50
 
 ## Etapa 4.7
 Atacurile lui Pufi și jafurile lui Pongo pe sate FICTIVE locale: acțiune salvată odată cu aruncarea, alegerea clădirii prin atingere, scuturi, avarii vizibile, regula Minei, jaf mic/mare/jackpot limitat la monedele satului, bonusul Hanului, jurnalul satului, recuperare la repornire, salvare v11, pagina DEBUG „Atac și jaf”. Detalii: [ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md](ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md).
+
+## Etapa 4.7.1
+Lerik reconstruit după fișa de referință „Lerik — Râsul aventurier”: model procedural low-poly fațetat (3415 triunghiuri, 21 de piese), fără rucsac, față animată (ochi, pupile, pleoape, sprâncene, gură), ochelari care coboară pe ochi, bandană cu vârf mobil, brațe care se întind. Scenă de inspecție `scenes/lerik_showcase.tscn` (F6). Regenerare: `python3 tools/build_characters.py lerik` (numai Lerik; Pongo, Pufi și cuferele rămân identice). Test: `tools/check_lerik_v471.gd`. Detalii: [ETAPA_4_7_1_LERIK_MATCH_REFERINTA.md](ETAPA_4_7_1_LERIK_MATCH_REFERINTA.md).

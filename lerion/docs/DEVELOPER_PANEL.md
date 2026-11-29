@@ -122,3 +122,7 @@ Pagina „Resurse” face **modificări reale**, salvate numai în profilul DEBU
 ## Extensii Etapa 4.7
 
 Pagina nouă „Atac și jaf”: multiplicatorul testelor, aterizare reală pe ATAC / JAF, ATAC / JAF instant cu alegerea clădirii, sate fictive (creare, alegere, scuturi, monede, avarii), jaf forțat (numai DEBUG), teste pe tranzacțiile reale (blocat, reușit, Mina protejată / deblocată, 2 avarii, x10, mic / mare / jackpot, victimă fără monede, Han 0–5, repetare, repornire, întrerupere, anulare, distribuție 10.000), jurnalul satului. Resetarea selectivă are partea „Atacuri, jafuri și sate fictive”. Vezi [ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md](ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md).
+
+## Extensii Etapa 4.7.1
+
+Pagina „Animații și momente” are un rând nou cu clipurile lui Lerik `adjust_scarf` (își aranjează bandana; înlocuiește vechiul `hitch_pack`, fiindcă rucsacul a fost eliminat), `look_around` și `land`. Inspecția completă a modelului se face în `scenes/lerik_showcase.tscn`. Vezi [ETAPA_4_7_1_LERIK_MATCH_REFERINTA.md](ETAPA_4_7_1_LERIK_MATCH_REFERINTA.md).
