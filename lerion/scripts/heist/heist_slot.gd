@@ -63,6 +63,7 @@ var pufi_saved := {}
 var pufi_pos := Vector2.ZERO
 var pufi_yaw := 0.0
 var holding := false
+var tweens: Array[Tween] = []
 var age := 0.0
 var sounds: Node
 var reduced := false
@@ -366,6 +367,8 @@ func show_saved(target: Dictionary, mult: int, inn_percent: int, pufi_node: Node
 ## Returns Pufi (to the caller, unparented) and hides the room.
 func release_pufi() -> Node3D:
 	var out := pufi
+	_stop_tweens()
+	holding = false
 	if pufi:
 		pufi.set_reach(-1,Vector3.ZERO,0.0)
 		world.remove_child(pufi)
@@ -377,6 +380,7 @@ func release_pufi() -> Node3D:
 
 
 func close() -> void:
+	_stop_tweens()
 	if pufi:
 		release_pufi()
 	visible = false
@@ -429,7 +433,17 @@ func _put_pufi(feet: Vector2, yaw: float) -> void:
 func _tween() -> Tween:
 	var t := create_tween()
 	t.set_speed_scale(speed)
+	tweens = tweens.filter(func(old: Tween) -> bool: return old.is_valid())
+	tweens.append(t)
 	return t
+
+
+## Stops every animation of the room (Pufi leaves it or the slot closes mid-animation).
+func _stop_tweens() -> void:
+	for t: Tween in tweens:
+		if t.is_valid():
+			t.kill()
+	tweens.clear()
 
 
 ## Pufi flies in from the left, lands on his spot and turns towards the machine.

@@ -130,3 +130,6 @@ Pagina „Animații și momente” are un rând nou cu clipurile lui Lerik `adju
 Lerik Meshy (Etapa 4.7.1): pe aceeași pagină, butoanele „Lerik Meshy” și „Lerik procedural (rezervă)” schimbă modelul de pe tablă doar în sesiunea curentă (numai prezentare). Modelul implicit vine din setarea de proiect `lerion/lerik_model`. Vezi [ETAPA_4_7_1_LERIK_MESHY.md](ETAPA_4_7_1_LERIK_MESHY.md).
 
 Pufi ambiental (Etapa 4.7.2): comutatorul „animații ambientale” oprește și repornește și zborul lui Pufi în jurul castelului. Vezi [ETAPA_4_7_2_PUFI_ZBOR_AMBIENTAL.md](ETAPA_4_7_2_PUFI_ZBOR_AMBIENTAL.md).
+
+## Etapa 4.7.3 — Jaful lui Pufi
+Pe pagina „Atac și jaf”: rezultatul de jaf forțat după tamburi (Aleator, 3 lingouri / JACKPOT, 3 saci, 3 monede, Două la fel, Toate diferite); fazele jafului direct, fiecare pregătind un jaf real cu multiplicatorul de teste (Alegerea satului, Plecarea lui Pufi, Satul advers + intrarea, Interiorul (slot), Ieșirea și întoarcerea); „Închidere după tragere + reluare” (tragerea salvată se regăsește identic într-o copie a profilului și se plătește o dată). Vezi [ETAPA_4_7_3_PUFI_HEIST_SLOT.md](ETAPA_4_7_3_PUFI_HEIST_SLOT.md).

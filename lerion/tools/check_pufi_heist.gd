@@ -70,7 +70,7 @@ func save() -> void:
 		var g := fresh()
 		var roll: Dictionary = g.prepare_action("heist",2,tile)
 		var pending: Dictionary = g.pending_action()
-		check(not roll.is_empty() and int(roll.landing.index) == tile and str(pending.kind) == "heist","Căsuța JAF %d deschide un jaf" % tile)
+		check(not roll.is_empty() and int(g.state.board_position_index) == tile and str(pending.kind) == "heist","Căsuța JAF %d deschide un jaf" % tile)
 		var offer: Array = g.heist_candidates()
 		var ids := {}
 		for v: Dictionary in offer:
@@ -145,6 +145,7 @@ func wait_phase(map: Node, name: String, limit := 20.0) -> bool:
 
 
 func board() -> void:
+	fresh()  # no heist left from the save tests
 	var map = BOARD.instantiate()
 	map.save_prefix = Profile.PREFIX
 	root.add_child(map)
@@ -263,7 +264,11 @@ func board() -> void:
 	var panel = map.get_node("DeveloperPanel")
 	check(panel.has_method("_heist_phase"),"Meniul DEBUG are fazele jafului")
 	panel._heist_phase("slot")
-	check(await wait_phase(map,"SLOT_READY",8.0) and map.heist.slot.visible,"DEBUG: direct în interior")
+	var waited := 0
+	while not map.heist.slot.visible and waited < 300:
+		await process_frame
+		waited += 1
+	check(map.heist.phase_name() == "SLOT_READY" and map.heist.slot.visible and map.heist.slot.pufi != null,"DEBUG: direct în interior (după tranziție)")
 	map.heist._abort("Test")
 	check(not map.heist.active() and map.pufi_flight.is_running() and not map.game.pending_action().is_empty(),"Ieșire de siguranță: înapoi pe tablă, jaful rămâne salvat")
 	map.game.cancel_action()

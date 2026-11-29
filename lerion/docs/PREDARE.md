@@ -19,7 +19,7 @@ XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --script tools/check_
 # suitele: check_board, check_board_polish, check_board_rewards, check_crystal, check_developer,
 # check_map, check_premium, check_village_flow, check_super_crystal, check_energy_events,
 # check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45,
-# check_raids_v47, check_lerik_v471, check_lerik_meshy, check_pufi_flight
+# check_raids_v47, check_lerik_v471, check_lerik_meshy, check_pufi_flight, check_pufi_heist
 XDG_DATA_HOME=$(mktemp -d) godot --headless --script tools/sim_economy_v45.gd   # simularea economiei
 python3 tools/build_characters.py   # regenerează Lerik, Pongo, Pufi și cuferele 3D (Etapa 4.2)
 python3 tools/build_board_audio.py  # regenerează sunetele
@@ -57,3 +57,6 @@ Pufi (modelul Meshy, 15.422 triunghiuri, Smart Rig de 47 de oase, fără clipuri
 
 ## Etapa 4.7.2B — Pufi, postura de zbor V2
 Pufi zboară orizontal (burta în jos, capul ridicat, aripile deschise lateral), cu GROUND_POSE (vertical, poza GLB) păstrată pentru jafuri. Pivoturile sunt HeadingPivot, BankPivot și FlightPosePivot. Stările sunt GROUND_IDLE, TAKEOFF, FLYING, GLIDING, HOVERING, TURNING și LANDING, iar API-ul pregătește jafurile. Detalii: [PUFI_FLIGHT_POSE_IMPLEMENTATION.md](PUFI_FLIGHT_POSE_IMPLEMENTATION.md).
+
+## Etapa 4.7.3 — Jaful lui Pufi (sat adversar, castel, slot)
+Pe JAF (8, 18, 26): alegerea dintre 3 sate fictive salvate, plecarea lui Pufi (aceeași instanță ambientală), satul advers construit din modelele jocului, intrarea pe poarta castelului, sala comorilor (randarea interioară) cu slotul de 3 tamburi (MONEDĂ, SAC, LINGOU), ieșirea cu prada și întoarcerea la zborul ambiental. Rezultatul se salvează la tragere, înainte de animație; plata (multiplicator, plafonul victimei, Han o dată) se face la oprirea tamburilor; orice repornire reia faza salvată fără dublare. ATAC neschimbat. Test: `tools/check_pufi_heist.gd` (73 verificări). Toate cele 21 de suite: 0 erori. Detalii: [ETAPA_4_7_3_PUFI_HEIST_SLOT.md](ETAPA_4_7_3_PUFI_HEIST_SLOT.md).
