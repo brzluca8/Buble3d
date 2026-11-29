@@ -42,6 +42,8 @@ func _land(game: PairSave, origin: int, pair: Vector2i, now: int, energy := 50) 
 	game.busy = false
 	game.state.board_position_index = origin
 	game.state.last_roll = {}
+	# Etapa 4.7: each case starts without a pending ATAC / JAF action (rolls wait for it; see check_raids_v47).
+	game.state.pending_action = {}
 	game.state.energy = energy
 	game.pair = pair
 	var receipt := game.roll(now)
@@ -133,6 +135,8 @@ func no_tile_energy_loop() -> void:
 	for i in range(3000):
 		game.state.energy = 100
 		game.state.crystal_charge = 0
+		# Etapa 4.7: each case starts without a pending ATAC / JAF action (rolls wait for it; see check_raids_v47).
+		game.state.pending_action = {}
 		var before: int = game.state.energy
 		var receipt := game.roll(T)
 		game.busy = false
@@ -335,6 +339,9 @@ func developer_tools() -> void:
 	# Chosen landing tile through the real roll for every tile.
 	for tile in range(36):
 		profile.busy = false
+		# Etapa 4.7: ATAC / JAF tiles leave a pending action; DEBUG drops it before the next landing.
+		if not profile.pending_action().is_empty():
+			profile.cancel_action()
 		check(profile.set_energy(20) and profile.force_landing(tile),"Pregătire aterizare " + str(tile))
 		var receipt := profile.roll()
 		profile.busy = false

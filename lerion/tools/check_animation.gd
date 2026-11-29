@@ -348,7 +348,8 @@ func panel() -> void:
 	var map := _start(Profile.PREFIX)
 	await frames(3)
 	var panel = map.get_node("DeveloperPanel")
-	check(panel.pages.size() == 11,"Pagina «Animații și momente»")
+	# Etapa 4.7 added the page «Atac și jaf» (12 pages).
+	check(panel.pages.size() == 12,"Pagina «Animații și momente»")
 	var profile: Profile = map.game
 	profile.reset_profile(true)
 	var snapshot: Dictionary = profile.state.duplicate(true)

@@ -5,7 +5,7 @@ extends "res://scripts/map_camera.gd"
 ## `motion` sets how much the camera moves: 0 full, 1 gentle (farther, no yaw, no kicks),
 ## 2 fixed (no cinematic shots, like reduced effects). Building bounds passed in `occluders`
 ## lift the follow camera when a roof would hide Lerik.
-enum Shot { OVERVIEW, DICE, TRACK, LAND, RETURN, CRYSTAL }
+enum Shot { OVERVIEW, DICE, TRACK, LAND, RETURN, CRYSTAL, RAID }
 var motion := 0
 var occluders: Array[AABB] = []
 var target_yaw := 0.0
@@ -101,6 +101,20 @@ func frame_crystal(point: Vector3) -> void:
 	target_eye = _eye(point + Vector3.UP*0.9, 9.5, target_pitch)
 	set_process(true)
 
+## Etapa 4.7: holds a view of the opposing village (overview, then the chosen building) until
+## return_home(). With fixed camera the view is placed at once instead of travelling.
+func frame_raid(point: Vector3, radius: float, pitch_degrees_value: float, yaw := 0.0) -> void:
+	shot = Shot.RAID
+	manual_override = false
+	target_yaw = yaw
+	target_pitch = deg_to_rad(pitch_degrees_value)
+	target_eye = _eye(point, radius*(1.08 if motion == 1 else 1.0), target_pitch, yaw)
+	if still():
+		position = target_eye
+		rotation = Vector3(-target_pitch, yaw, 0.0)
+	set_process(true)
+
+
 func return_home() -> void:
 	shot = Shot.RETURN
 	target_yaw = 0.0
@@ -111,7 +125,9 @@ func return_home() -> void:
 func _process(delta: float) -> void:
 	# Etapa 4.3: each shot has its own pace. Following stays responsive; the reward focus settles in
 	# and the return to the overview glides instead of snapping back.
-	var rate: float = {Shot.DICE: 5.0, Shot.CRYSTAL: 3.2, Shot.TRACK: 6.5, Shot.LAND: 5.0, Shot.RETURN: 5.8}.get(shot,8.0)
+	var rate: float = {Shot.DICE: 5.0, Shot.CRYSTAL: 3.2, Shot.TRACK: 6.5, Shot.LAND: 5.0, Shot.RETURN: 5.8, Shot.RAID: 2.8}.get(shot,8.0)
+	if still():
+		rate = 40.0
 	var weight := 1.0-exp(-rate*delta)
 	position = position.lerp(target_eye,weight)
 	rotation.x = lerpf(rotation.x,-target_pitch,weight)
@@ -127,6 +143,9 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 func _move_view(previous: Vector2, current: Vector2, scale_factor := 1.0) -> void:
+	if shot == Shot.RAID:
+		# The opposing village keeps its framing: dragging there is a building choice, not a pan.
+		return
 	if shot == Shot.OVERVIEW:
 		super(previous,current,scale_factor)
 		return

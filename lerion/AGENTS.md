@@ -1,6 +1,6 @@
 # AGENTS.md — Lerion: Regatul Trăsniților (reguli active)
 
-Actualizat la Etapa 4.6. Versiunea anterioară, cu reguli V3 depășite, este în [`docs/istoric/AGENTS_V3_ISTORIC.md`](docs/istoric/AGENTS_V3_ISTORIC.md); indexul documentelor istorice este în [`docs/istoric/README.md`](docs/istoric/README.md).
+Actualizat la Etapa 4.7. Versiunea anterioară, cu reguli V3 depășite, este în [`docs/istoric/AGENTS_V3_ISTORIC.md`](docs/istoric/AGENTS_V3_ISTORIC.md); indexul documentelor istorice este în [`docs/istoric/README.md`](docs/istoric/README.md).
 
 ## Prioritate
 0. Instrucțiunile actuale ale utilizatorului și regulile de siguranță ale mediului.
@@ -14,12 +14,12 @@ Actualizat la Etapa 4.6. Versiunea anterioară, cu reguli V3 depășite, este î
 - **Circuit închis cu 36 de căsuțe**, START la 0. **Două zaruri 1–6** independente; Lerik avansează cu suma, **la orice multiplicator**. Premiu numai la aterizare; START +100 monede la traversare sau oprire, o singură dată, **nemultiplicat**.
 - **Tabla Etapei 4.4** (sursă unică: `assets/board/economy.tres`; detalii în `docs/ETAPA_4_4_TABLA_MULTIPLICATOR.md`): 7 monede mici (100), 4 medii (200), 2 mari (400), 6 construcție, 5 ATAC, 3 JAF, 3 MAGIE, 3 ENERGIE (+1/+2/+3), 2 SCUT, START. Tipurile vechi CRYSTAL și QUEST nu mai sunt pe tablă; fragmentele și jetoanele salvate rămân.
 - **Multiplicator** x1/x2/x3/x5/x10, ales înainte de aruncare: costă N energie și înmulțește monedele, construcția, energia și MAGIA căsuței. Nu înmulțește zarurile, START, scuturile, cuferele, nivelurile, punctele de eveniment sau încărcarea Super Cristalului. Energie insuficientă = refuz clar, fără consum.
-- Bonusurile clădirilor sunt **globale** și folosesc **nivelul funcțional** (construit − avarii): Piața (100…450% pe toate monedele), Atelierul (3…18 construcție), Laboratorul (10…20 MAGIE), Hanul (+0…50% la atac/jaf, activ din 4.7), Moara (+0…25% la toată energia din premii, un singur calcul în `energy_service.gd`), Mina (1/2/3 cristale rare pe ciclu manual de 24 h).
+- Bonusurile clădirilor sunt **globale** și folosesc **nivelul funcțional** (construit − avarii): Piața (100…450% pe toate monedele), Atelierul (3…18 construcție), Laboratorul (10…20 MAGIE), Hanul (+0…50% la atac/jaf, plătit o dată atacatorului), Moara (+0…25% la toată energia din premii, un singur calcul în `energy_service.gd`), Mina (1/2/3 cristale rare pe ciclu manual de 24 h).
 - Costuri: 1.000/10, 3.000/25, 8.000/45, 16.000/70, 30.000/100; satul întreg 302.000 monede, 1.330 puncte, 28 upgrade-uri. Avarii max 2, fără upgrade cât e avariată; reparare 25% din monedele nivelului (Mina 100%), fără puncte. Mina poate fi atacată doar când celelalte 5 clădiri au fiecare o avarie („Ultima linie de apărare”).
-- **SCUT**: reîncarcă toate scuturile satului la capacitate (3). **MAGIE**: puncte `magic_points`, diferite de fragmente; în 4.4 doar se acumulează (roțile vin în 4.6). **ATAC/JAF**: doar acțiune înregistrată și mesaj; minijocurile vin în 4.7, fără ținte reale sau premii fictive.
+- **SCUT**: reîncarcă toate scuturile satului la capacitate (3). **MAGIE**: puncte `magic_points`, diferite de fragmente; în 4.4 doar se acumulează (roțile vin în 4.6). **ATAC/JAF** (Etapa 4.7, `docs/ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md`, config `CONFIG/raids.json`): aruncarea salvează o acțiune în așteptare (multiplicatorul aruncării, sat fictiv); nicio aruncare nouă până la rezolvare; jucătorul alege clădirea; atac blocat 100 / reușit 350 (scut întâi, max 2 avarii, regula Minei), jaf 250/600/1200 la 40/45/15%, limitat la monedele satului; Hanul se adaugă separat. Numai sate FICTIVE locale; fără server, fără jucători reali.
 - Energie: cost 1 × multiplicator, capacitate 100, regenerare +1 la 10 minute, oprită la ≥100; premiile (inclusiv căsuțele de energie) pot depăși 100 până la plafonul tehnic (Etapele 3.5, 4.4).
 - **Super Cristal** (Etapa 4.6, `docs/ETAPA_4_6_SUPER_CRISTAL_CUFERE.md`): se încarcă **numai** cu puncte MAGIE (plafon 200, fără încărcare din aruncări); jucătorul alege manual Roata Albastră (50), Verde (100) sau Mov (200); se scade doar costul roții. Configurație unică: `CONFIG/super_crystal.json`. Premiul se salvează înaintea animației.
-- **Cufere și cărți**: 5 cufere — bani (numai monede, valoare fixată la câștig), lemn 1, argint 2, aur 3, legendar 5 cărți (minim o rară, 25% pe cufăr pentru o foarte rară); 36 de cărți în 6 colecții, duplicate păstrate; rarități Comună/Rară/Epică/Foarte rară (argintiu/albastru/mov/auriu). Salvare v7 (Etapa 4.1); v8 `shields`, `wallet.magic_points` (4.4); v9 `damage`, `mine` (4.5); v10 `chests.legendary`, `money_chests`, `album` (4.6). Interfața albumelor și schimburile NU sunt implementate (doar datele).
+- **Cufere și cărți**: 5 cufere — bani (numai monede, valoare fixată la câștig), lemn 1, argint 2, aur 3, legendar 5 cărți (minim o rară, 25% pe cufăr pentru o foarte rară); 36 de cărți în 6 colecții, duplicate păstrate; rarități Comună/Rară/Epică/Foarte rară (argintiu/albastru/mov/auriu). Salvare v7 (Etapa 4.1); v8 `shields`, `wallet.magic_points` (4.4); v9 `damage`, `mine` (4.5); v10 `chests.legendary`, `money_chests`, `album` (4.6); v11 `pending_action`, `last_action`, `villages`, `raid_log` (4.7). Interfața albumelor și schimburile NU sunt implementate (doar datele).
 - **Evenimente**: „Festivalul lui Pufi” (puncte la aterizare, praguri cu revendicare unică) (Etapa 3.5).
 - **Developer Panel**: numai în build DEBUG, profil separat `user://lerion_developer/`.
 - Prezentare: Etapa 4.0 (polish) și Etapa 4.2 (animație, cameră, VFX, audio; vezi `docs/ETAPA_4_2_PREMIUM.md` și `docs/ETAPA_4_3.md`) — **numai vizual**, fără efect asupra stării. Lerik, Pongo și Pufi sunt rig-uri din piese rigide (fără schelet); numele pieselor din GLB sunt contract pentru animație.
@@ -27,15 +27,15 @@ Actualizat la Etapa 4.6. Versiunea anterioară, cu reguli V3 depășite, este î
 ## Principii ferme
 - Personaje originale: **Lerik** (râs aventurier cu ochelari, eșarfă, rucsac), **Pongo** (constructor verde, cască galbenă; niciodată „Bubu”), **Pufi** (dragon mic mov/roz). Nu copia artă, UI sau branding din alte jocuri.
 - Nu modifica economia, probabilitățile, rezultatul zarurilor sau recompensele prin prezentare. Animațiile primesc chitanțe deja salvate și nu acordă nimic.
-- O singură tranzacție per acțiune (aruncare, rotire, deschidere, revendicare). Dublu tap, Grăbește, închiderea aplicației și repornirea nu pot dubla sau pierde recompense.
+- O singură tranzacție per acțiune (aruncare, rotire, deschidere, revendicare, atac/jaf). Dublu tap, Grăbește, închiderea aplicației și repornirea nu pot dubla sau pierde recompense.
 - Nu șterge progres salvat; schimbările de schemă se fac prin migrare versionată, testată.
 - Nu introduce backend, multiplayer, IAP, reclame sau mecanici noi fără cerere explicită.
 - Nu prezenta placeholder-e drept artă finală; marchează-le (`art.status = "placeholder"`, documentație).
 - Nu genera APK/AAB și nu rula export Android decât la cerere explicită.
 
 ## Arhitectură (pe scurt)
-- Reguli pure, fără noduri: `scripts/economy/` (energie, evenimente, cărți), `scripts/crystal/super_crystal_service.gd`, `assets/board/economy.tres`, `rules.tres`.
-- Tranzacții și salvare: `scripts/board/board_save.gd` (v10), profil DEBUG `scripts/developer/dev_profile.gd`.
+- Reguli pure, fără noduri: `scripts/economy/` (energie, evenimente, cărți, atac/jaf `raid_service.gd`), `scripts/crystal/super_crystal_service.gd`, `assets/board/economy.tres`, `rules.tres`.
+- Tranzacții și salvare: `scripts/board/board_save.gd` (v11), profil DEBUG `scripts/developer/dev_profile.gd`.
 - Orchestrare scenă: `scripts/board/board_game.gd` — leagă tranzacțiile de prezentare; nu adăuga aici efecte mari, folosește controlerele de prezentare (`polish.gd`, camera, animatorul lui Lerik, controlerul zarurilor, ecranele din `scripts/crystal/`).
 - Prezentarea trebuie să poată fi întreruptă, accelerată sau oprită fără efect asupra stării; nodurile temporare se eliberează singure.
 

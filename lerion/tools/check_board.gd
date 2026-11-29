@@ -193,6 +193,11 @@ func _run() -> void:
 	await process_frame
 	check(map.game.state.energy == committed.energy and map.game.state.seq == committed.seq and map.visual_tile == committed.board_position_index, "Restart în mers")
 	check(map.game.state.wallet == committed.wallet and map.game.state.levels == snapshot.levels and map.game.state.crystal_charge == committed.crystal_charge,"Restart păstrează premiul confirmat, nivelurile și încărcarea cristalului")
+	# Etapa 4.7: a random roll above may have stopped on ATAC / JAF; the opposing village then reopens
+	# at start. The player chooses "Mai târziu" (the action stays saved) and goes back to building.
+	if map.raid_active():
+		map._raid_later()
+		check(not map.raid_active() and not map.game.pending_action().is_empty(),"Mai târziu: satul propriu, acțiunea rămâne")
 	map._select_at(map.camera.unproject_position(map.plots.get_child(2).position+Vector3.UP*0.4))
 	var initial_level := int(map.game.state.levels[2])
 	var initial_coins := int(map.game.state.wallet.coins)
@@ -204,6 +209,10 @@ func _run() -> void:
 	for i in range(2):
 		check(FileAccess.get_sha256(v2._path(i)) == backup[i],"Fișier V2 intact")
 	var game: RefCounted = map.game
+	# Etapa 4.7: an earlier random roll may have stopped on ATAC / JAF; resolve it first (rolls wait for it).
+	if not game.pending_action().is_empty():
+		game.busy = false
+		check(not game.resolve_action_auto(now).is_empty(),"Acțiunea în așteptare se rezolvă înaintea aruncării")
 	game.state.energy = 0
 	game.state.tick = now
 	var stamp := int(game.state.seq)

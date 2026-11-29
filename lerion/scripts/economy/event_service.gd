@@ -102,6 +102,20 @@ static func award_landing(next: Dictionary, tile_kind: String, now: int) -> int:
 	return gained
 
 
+## Etapa 4.7 hook: attack_completed / heist_completed arrive here with the outcome and the roll's
+## multiplier. No event awards points for them yet (Etapa 4.8 will configure it in CONFIG/events.json
+## under "action_points"); a landing on ATAC / JAF is never counted twice.
+static func action_points(next: Dictionary, type: String, result: String, multiplier: int, now: int) -> int:
+	empty_fields(next)
+	if status(next.event, now) != "active":
+		return 0
+	var table: Dictionary = definition(str(next.event.id)).get("action_points", {})
+	var gained := int(table.get(type, 0))
+	if gained > 0:
+		next.event.points = int(next.event.points) + gained
+	return gained
+
+
 static func milestone(def: Dictionary, milestone_id: String) -> Dictionary:
 	for item: Dictionary in def.get("milestones", []):
 		if item.id == milestone_id:

@@ -66,6 +66,9 @@ func run() -> void:
 	map._finish()
 	check(profile.state == saved and profile.forced_pair == Vector2i.ZERO,"Sans double récompense")
 	check(not profile.force_pair(Vector2i(0,7)),"Dés invalides")
+	# Etapa 4.7: tile 3 is ATAC, so the roll above left a pending attack; the DEBUG profile drops it
+	# (no reward) so the next roll can be played. The full attack flow is in check_raids_v47.
+	check(profile.state.pending_action.kind == "attack" and profile.roll().is_empty() and profile.cancel_action(),"Atac în așteptare blochează aruncarea; DEBUG îl poate anula")
 	check(profile.teleport(34) and profile.force_pair(Vector2i.ONE),"Préparer arrêt START")
 	panel.speed = 3
 	panel.play_roll()

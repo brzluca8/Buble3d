@@ -40,6 +40,14 @@ var build_screen: BuildPointsScreen
 const MineScreen := preload("res://scripts/board/mine_screen.gd")
 var mine_screen: MineScreen
 var event_clock := 0.0
+const RaidStage := preload("res://scripts/board/raid_stage.gd")
+const RaidScreen := preload("res://scripts/board/raid_screen.gd")
+const Raids := preload("res://scripts/economy/raid_service.gd")
+var raid_stage: RaidStage
+var raid_screen: RaidScreen
+## Shared satin finish of the buildings; tinted while a fictional village is shown.
+var enamel: StandardMaterial3D
+var marked_damage: Array = []
 @onready var sounds := $Sunete
 @onready var dice := $Zaruri
 @onready var path: LoopPath = $LoopPath
@@ -70,7 +78,7 @@ func _open_game() -> RefCounted:
 
 func _connect_mode() -> void:
 	# The painted buildings share one satin finish at every level.
-	var enamel := StandardMaterial3D.new()
+	enamel = StandardMaterial3D.new()
 	enamel.vertex_color_use_as_albedo = true
 	enamel.roughness = 0.72
 	enamel.metallic_specular = 0.27
@@ -157,6 +165,22 @@ func _connect_mode() -> void:
 	mine_screen.repair_requested.connect(func(full: bool) -> void: _repair(game.building_slot("left_top"),full))
 	hud.mine_requested.connect(open_mine)
 	hud.repair_requested.connect(_repair)
+	raid_stage = RaidStage.new()
+	raid_stage.name = "SatAdvers"
+	add_child(raid_stage)
+	raid_stage.setup(self)
+	raid_stage.finished.connect(_raid_finished)
+	raid_stage.impact.connect(func(receipt: Dictionary) -> void: raid_screen.show_impact(receipt))
+	raid_screen = RaidScreen.new()
+	raid_screen.name = "EcranAtacJaf"
+	add_child(raid_screen)
+	raid_screen.setup(hud)
+	raid_screen.target_changed.connect(func(slot: int) -> void: raid_stage.select(slot))
+	raid_screen.confirm_requested.connect(_raid_confirm)
+	raid_screen.later_requested.connect(_raid_later)
+	raid_screen.skip_requested.connect(func() -> void: raid_stage.skip())
+	raid_screen.speed_changed.connect(func(value: float) -> void: raid_stage.set_speed(value))
+	raid_screen.done_requested.connect(_raid_done)
 	game.start_scheduled_events()
 	game.close_expired_events()
 	_sync_crystal()
@@ -164,6 +188,8 @@ func _connect_mode() -> void:
 		_recover_spin.call_deferred()
 	elif not game.pending_open().is_empty():
 		_recover_open.call_deferred()
+	elif not game.unpresented_action().is_empty() or not game.pending_action().is_empty():
+		_recover_raid.call_deferred()
 	_pose(float(game.state.board_position_index))
 	pawn.rotation.y = 0.20
 	if OS.is_debug_build() and ProjectSettings.get_setting("lerion/developer_panel",true):
@@ -179,7 +205,11 @@ func _last_message() -> String:
 
 
 func _roll() -> void:
-	if selected_plot >= 0 or hud.overlay.visible or wheel_open() or event_screen.is_open() or _screens_open():
+	if raid_active() or selected_plot >= 0 or hud.overlay.visible or wheel_open() or event_screen.is_open() or _screens_open():
+		return
+	# Etapa 4.7: a saved ATAC / JAF waits for its building; the main button reopens it (no new roll).
+	if not game.pending_action().is_empty():
+		open_raid()
 		return
 	var roll: Dictionary = game.roll(-1,hud.multiplier)
 	if roll.is_empty():
@@ -336,16 +366,19 @@ func _finish() -> void:
 		hud.show_landing(text,camera,pawn.global_position + Vector3.UP * 2.13,key)
 
 
-## Attack (Pufi) and heist (Pongo) tiles: the action is recorded in the receipt, nothing is paid and
-## nobody is targeted. The mini-games arrive in Etapa 4.7.
+## Attack (Pufi) and heist (Pongo) tiles (Etapa 4.7): the roll already saved the pending action with
+## its multiplier and its fictional village; after a short beat the opposing village opens.
 func _action_tile(landing: Dictionary) -> void:
 	var attack: bool = landing.action == "attack"
 	sounds.play_event("crystal_pulse" if attack else "click")
-	if attack:
-		pufi_cameo()
-	var text := "Atac · Pufi se pregătește\nMinijocul de atac vine în Etapa 4.7" if attack else "Jaf · Pongo își face planul\nMinijocul de jaf vine în Etapa 4.7"
+	var pending: Dictionary = game.pending_action()
+	var where := str(game.action_village().get("name",""))
+	var text := ("ATAC · x%d\nPufi zboară spre %s" if attack else "JAF · x%d\nPongo pornește spre %s") % [int(pending.get("multiplier",1)),where]
 	hud.show_landing(text,camera,pawn.global_position + Vector3.UP*2.13,"")
-	hud.react("pufi" if attack else "pongo","Atacul vine curând!" if attack else "Jaful vine curând!")
+	hud.react("pufi" if attack else "pongo","La atac!" if attack else "La jaf!")
+	get_tree().create_timer(1.1 if not hud.prefs.reduced else 0.4).timeout.connect(func() -> void:
+		if is_inside_tree() and not game.busy:
+			open_raid())
 
 
 ## Shield tile: every village shield is refilled. The multiplier never changes it.
@@ -379,6 +412,15 @@ func _show_lap() -> void:
 func _refresh() -> void:
 	super()
 	_sync_crystal()
+	if raid_stage != null and raid_stage.active and raid_screen.phase == "select" and game.pending_action().is_empty():
+		# The pending action disappeared outside the screen (DEBUG cancel / reset): leave the village.
+		_leave_raid()
+	if raid_stage == null or not raid_stage.active:
+		var hurt: Array = game.state.get("damage",[0,0,0,0,0,0])
+		if marked_damage != hurt:
+			marked_damage = hurt.duplicate()
+			for i in range(mini(hurt.size(),village.models.size())):
+				village.set_damage(i,int(hurt[i]))
 	if build_screen != null and build_screen.is_open():
 		build_screen.refresh()
 	if mine_screen != null and mine_screen.is_open():
@@ -444,6 +486,9 @@ func _upgrade(slot: int, level: int) -> void:
 
 
 func _select_at(screen_point: Vector2) -> void:
+	if raid_active():
+		_raid_tap(screen_point)
+		return
 	if event_screen.is_open() or _screens_open():
 		return
 	if not game.busy and not wheel_open() and _crystal_hit(screen_point):
@@ -460,7 +505,7 @@ func _select_at(screen_point: Vector2) -> void:
 		else:
 			message.text = {"right_top":"Moara Trăsnită · mai multă energie din premii",
 				"left_top":"Mina de Cristale · cristale rare la fiecare 24 de ore",
-				"right_bottom":"Hanul Aventurierilor · bonus pentru atac și jaf (Etapa 4.7)"}.get(place.id,str(place.building))
+				"right_bottom":"Hanul Aventurierilor · bonus pentru atac și jaf"}.get(place.id,str(place.building))
 
 
 ## Landing and joy are played by the animator; the kind depends on the confirmed receipt only.
@@ -686,6 +731,8 @@ func _tick_events() -> void:
 # Chests and cards. The screens show saved receipts; opening goes through the save transaction.
 
 func _screens_open() -> bool:
+	if raid_active():
+		return true
 	return chest_screen != null and (chest_screen.is_open() or cards_screen.is_open() or (build_screen != null and build_screen.is_open()) or (mine_screen != null and mine_screen.is_open()))
 
 
@@ -1021,3 +1068,111 @@ func debug_dice() -> void:
 		animator.react_to_dice(pair.x + pair.y)
 		animator.state = animator.State.IDLE
 		camera.return_home())
+
+
+# ---- Etapa 4.7: attacks (Pufi) and heists (Pongo) on fictional villages ---------------------------
+# The save decides everything (resolve_action) before any effect; this side only presents the receipt.
+
+func raid_active() -> bool:
+	return raid_stage != null and raid_stage.active
+
+
+func _raid_hud(on: bool) -> void:
+	hud.dock.visible = not on
+	for chip: Control in [hud.crystal_chip,hud.event_chip]:
+		if chip:
+			chip.visible = not on
+	($Interfata/Bara as Control).visible = not on
+
+
+## Opens the opposing village for the saved pending action (selection phase).
+func open_raid() -> void:
+	if game.state.is_empty() or game.busy or raid_active() or game.pending_action().is_empty():
+		return
+	if wheel_open() or event_screen.is_open() or (chest_screen != null and (chest_screen.is_open() or cards_screen.is_open())):
+		return
+	var target: Dictionary = game.action_village()
+	if target.is_empty():
+		return
+	_deselect()
+	_raid_hud(true)
+	raid_stage.enter(target,str(game.pending_action().kind))
+	raid_screen.open(game)
+	sounds.play_event("crystal_pulse")
+	message.text = str(target.name)
+
+
+func _raid_tap(screen_point: Vector2) -> void:
+	if raid_screen.phase != "select":
+		return
+	var slot: int = village.pick(camera,screen_point)
+	if slot >= 0:
+		sounds.click()
+		raid_screen.choose(slot)
+
+
+## One confirmed choice = one transaction. A refusal (not eligible, save error) changes nothing.
+func _raid_confirm(slot: int) -> void:
+	var receipt: Dictionary = game.resolve_action(slot)
+	if receipt.is_empty():
+		raid_screen.refused(game.last_refusal)
+		return
+	# The coins are saved; the top bar reveals them when the result is shown.
+	hud.pending_coins = int(receipt.total)
+	raid_screen.playing(receipt)
+	raid_stage.play(receipt,hud.prefs.reduced)
+	_refresh()
+
+
+func _raid_finished(receipt: Dictionary) -> void:
+	raid_screen.show_result(receipt)
+	sounds.reward("coins")
+	if str(receipt.result) == "jackpot":
+		sounds.play_event("cheer")
+
+
+func _raid_done(id: int) -> void:
+	var receipt: Dictionary = game.unpresented_action()
+	if not receipt.is_empty() and int(receipt.id) == id:
+		game.acknowledge_action(id)
+	var point: Vector3 = village.models[int(receipt.get("slot",0))].global_position + Vector3.UP*1.2
+	_leave_raid()
+	if not receipt.is_empty():
+		hud.fly_prize("coins",point,camera,int(game.state.wallet.coins),str(receipt.result) == "jackpot",maxi(1,int(receipt.total)))
+		message.text = "+%d monede · %s" % [int(receipt.total),str(receipt.village_name)]
+	# A new action saved meanwhile (DEBUG) opens next.
+	if not game.pending_action().is_empty():
+		open_raid.call_deferred()
+
+
+func _raid_later() -> void:
+	var attack: bool = str(game.pending_action().get("kind","attack")) == "attack"
+	_leave_raid()
+	message.text = "Pufi așteaptă: apasă ATACĂ" if attack else "Pongo așteaptă: apasă JEFUIEȘTE"
+
+
+func _leave_raid() -> void:
+	raid_stage.exit(game.state)
+	raid_screen.close()
+	_raid_hud(false)
+	hud.pending_coins = 0
+	marked_damage = []
+	camera.occluders = _building_bounds()
+	_refresh()
+
+
+## Restart: a confirmed but unpresented action shows its result from the receipt (no new draw);
+## otherwise the pending action reopens on its saved village with its saved multiplier.
+func _recover_raid() -> void:
+	if game.busy or raid_active():
+		return
+	var done: Dictionary = game.unpresented_action()
+	if not done.is_empty():
+		var target: Dictionary = Raids.find_village(game.state,str(done.village_id))
+		_raid_hud(true)
+		if not target.is_empty():
+			raid_stage.enter(target,str(done.kind))
+		raid_screen.show_result(done)
+		message.text = "Rezultat recuperat · %s" % str(done.village_name)
+		return
+	open_raid()

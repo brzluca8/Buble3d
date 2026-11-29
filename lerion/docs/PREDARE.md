@@ -18,7 +18,9 @@ godot --headless --import                                   # reimport după sch
 XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --script tools/check_board.gd
 # suitele: check_board, check_board_polish, check_board_rewards, check_crystal, check_developer,
 # check_map, check_premium, check_village_flow, check_super_crystal, check_energy_events,
-# check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45
+# check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45,
+# check_raids_v47
+XDG_DATA_HOME=$(mktemp -d) godot --headless --script tools/sim_economy_v45.gd   # simularea economiei
 python3 tools/build_characters.py   # regenerează Lerik, Pongo, Pufi și cuferele 3D (Etapa 4.2)
 python3 tools/build_board_audio.py  # regenerează sunetele
 ```
@@ -40,3 +42,6 @@ Clădiri cu niveluri 0–5 (Mina 0–3), costuri progresive, bonusuri pe nivel f
 
 ## Etapa 4.6
 Super Cristalul încărcat numai cu MAGIE (plafon 200), trei roți (Albastră 50, Verde 100, Mov 200) într-un singur popup, cinci cufere (bani, lemn, argint, aur, legendar), fundația datelor pentru albume, salvare v10. Detalii: [ETAPA_4_6_SUPER_CRISTAL_CUFERE.md](ETAPA_4_6_SUPER_CRISTAL_CUFERE.md).
+
+## Etapa 4.7
+Atacurile lui Pufi și jafurile lui Pongo pe sate FICTIVE locale: acțiune salvată odată cu aruncarea, alegerea clădirii prin atingere, scuturi, avarii vizibile, regula Minei, jaf mic/mare/jackpot limitat la monedele satului, bonusul Hanului, jurnalul satului, recuperare la repornire, salvare v11, pagina DEBUG „Atac și jaf”. Detalii: [ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md](ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md).

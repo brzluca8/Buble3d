@@ -118,3 +118,7 @@ Pagina „Resurse” face **modificări reale**, salvate numai în profilul DEBU
 ## Extensii Etapa 4.6
 
 „Super Cristal”: MAGIE 0/49/50/99/100/199/200, roată + categorie forțate, scuturi 0/3 și 3/3 (substituție), Moara 0–5 + energie forțată, simulări pe fiecare roată, recuperare după restart. „Cufere”: legendar și bani (500/1500/3500), deschiderea celor 5 tipuri, simulări inclusiv pentru legendar. Vezi [ETAPA_4_6_SUPER_CRISTAL_CUFERE.md](ETAPA_4_6_SUPER_CRISTAL_CUFERE.md).
+
+## Extensii Etapa 4.7
+
+Pagina nouă „Atac și jaf”: multiplicatorul testelor, aterizare reală pe ATAC / JAF, ATAC / JAF instant cu alegerea clădirii, sate fictive (creare, alegere, scuturi, monede, avarii), jaf forțat (numai DEBUG), teste pe tranzacțiile reale (blocat, reușit, Mina protejată / deblocată, 2 avarii, x10, mic / mare / jackpot, victimă fără monede, Han 0–5, repetare, repornire, întrerupere, anulare, distribuție 10.000), jurnalul satului. Resetarea selectivă are partea „Atacuri, jafuri și sate fictive”. Vezi [ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md](ETAPA_4_7_ATAC_JAF_SATE_FICTIVE.md).

@@ -54,6 +54,8 @@ func prepare(game: RefCounted, origin: int, sum: int, energy := 40) -> void:
 	state.energy = energy
 	state.tick = int(Time.get_unix_time_from_system())
 	state.last_roll = {}
+	# Etapa 4.7: each case starts without a pending ATAC / JAF action (rolls wait for it; see check_raids_v47).
+	state.pending_action = {}
 	# Etapa 4.6: MAGIC is capped at 200; start each case from 0 so the full tile value is credited.
 	state.wallet.magic_points = 0
 	check(game._commit(state),"Creare poziție de test")

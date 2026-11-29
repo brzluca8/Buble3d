@@ -42,6 +42,8 @@ var chip_tween: Tween
 const RULES := preload("res://assets/board/rules.tres")
 var total: Label
 var roll_button: Button
+## Etapa 4.7: coins of a saved attack / heist not yet revealed (shown with the result panel).
+var pending_coins := 0
 var throwing := false
 var lap_revealed := false
 @onready var flights := Control.new()
@@ -288,6 +290,12 @@ func _refresh_controls(game: RefCounted, s: Dictionary) -> void:
 	elif roll_button.disabled:
 		var seconds := maxi(0,Energy.seconds_to_next(s,game.clock()))
 		roll_button.text = "Energie în %d:%02d" % [seconds/60,seconds%60]
+	var pending: Dictionary = s.get("pending_action",{})
+	if not pending.is_empty() and not playing:
+		# A saved ATAC / JAF waits for its building: the main button reopens it instead of rolling.
+		roll_button.disabled = false
+		roll_button.text = ("ATACĂ CU PUFI · x%d" if pending.kind == "attack" else "JEFUIEȘTE CU PONGO · x%d") % int(pending.multiplier)
+		_update_roll_fx(true)
 	roll_button.accessibility_name = roll_button.text
 	_mark_multiplier()
 	skip.visible = playing
@@ -307,6 +315,7 @@ func _refresh_controls(game: RefCounted, s: Dictionary) -> void:
 				values[key] -= int(landing.get("amount",0))
 			if not lap_revealed:
 				values.coins -= int(result.get("start_coins",0))
+	values.coins -= pending_coins
 	for key: String in values:
 		_show_value(key,values[key])
 

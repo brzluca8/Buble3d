@@ -18,6 +18,13 @@ func run(source: Dictionary, count: int, tree: SceneTree, seed_value := 2801) ->
 		"crystal_charge_end":0,"regen_per_day":86400.0/float(RULES.regeneration_seconds),
 		"energy_supplied":0,"baseline_energy_supplied":0,"start_passes":0,"start_coins":0,
 		"levels":source.levels.duplicate()}
+	# Etapa 4.7: a copied state may hold a pending ATAC / JAF; resolve it on the copy so rolls can start.
+	for model in [current,baseline]:
+		if not model.pending_action().is_empty():
+			model.busy = false
+			var first: Dictionary = model.resolve_action_auto(int(source.tick))
+			if not first.is_empty():
+				model.acknowledge_action(int(first.id))
 	# Refill only at zero so energy-cap behaviour stays part of the experiment.
 	for i in range(count):
 		if cancelled:
@@ -35,6 +42,13 @@ func run(source: Dictionary, count: int, tree: SceneTree, seed_value := 2801) ->
 			var award: Dictionary = receipt.landing
 			if not award.is_empty() and award.has("action"):
 				report[key][award.action] = int(report[key].get(award.action,0))+1
+				# Etapa 4.7: the action is resolved on its first eligible building (real transaction),
+				# so the next roll is allowed and its coins count in the report.
+				model.busy = false
+				var done: Dictionary = model.resolve_action_auto(int(source.tick))
+				if not done.is_empty():
+					model.acknowledge_action(int(done.id))
+					report[key]["coins"] = int(report[key].get("coins",0)) + int(done.total)
 			elif not award.is_empty():
 				report[key][award.resource] = int(report[key].get(award.resource,0))+int(award.amount)
 			if model == current:

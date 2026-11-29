@@ -1,8 +1,9 @@
 extends SceneTree
 ## Etapa 4.5 economy simulation for the first village (302 000 coins, 1 330 build points, 28 upgrades).
 ## Uses the real roll / upgrade / wheel / Mine transactions on an in-memory DEBUG profile.
-## A = economy implemented in 4.5 (tiles, START, energy tiles, Magic Wheel, Mill, Mine).
-## B = A + ASSUMED attack / heist coins and event energy (not implemented yet; see the constants).
+## A = implemented economy (tiles, START, energy tiles, MAGIC wheels, Mill, Mine and, from Etapa 4.7,
+##     the real attacks / heists on fictional villages: resolved on the first eligible building).
+## B = A + ASSUMED event energy (not implemented yet; see the constant).
 ## XDG_DATA_HOME=$(mktemp -d) godot --headless --script tools/sim_economy_v45.gd
 const Profile := preload("res://scripts/developer/dev_profile.gd")
 const ECONOMY := preload("res://assets/board/economy.tres")
@@ -10,10 +11,7 @@ const RULES := preload("res://assets/board/rules.tres")
 const Crystal := preload("res://scripts/crystal/super_crystal_service.gd")
 const DAY := 86400
 const MAX_DAYS := 60
-## B assumptions (placeholders for 4.7 / 4.8, NOT game data): coins per attack / heist landing at x1
-## before the Inn bonus, and event energy per day.
-const ASSUMED_ATTACK := 400
-const ASSUMED_HEIST := 800
+## B assumption (placeholder for Etapa 4.8, NOT game data): event energy per day.
 const ASSUMED_EVENT_ENERGY := 85
 const SLOTS := {"mine":0,"mill":1,"workshop":2,"lab":3,"market":4,"inn":5}
 
@@ -86,20 +84,21 @@ func run(multiplier: int, daily_energy: int, occasional: bool, prefer: Array, es
 				coins_tiles += int(landing.amount)
 			elif landing.get("resource","") == "energy":
 				energy_tiles += int(landing.amount)
-			elif estimate and landing.has("action"):
-				var base := (ASSUMED_ATTACK if landing.action == "attack" else ASSUMED_HEIST)*multiplier
-				var gained := ECONOMY.inn_reward(base,game.functional_level(SLOTS.inn))
-				game.state.wallet.coins = int(game.state.wallet.coins) + gained
-				coins_estimated += gained
+			elif landing.has("action"):
+				# Etapa 4.7: the real transaction (village coins limit the heist, Inn bonus once).
+				var done: Dictionary = game.resolve_action_auto(now)
+				if not done.is_empty():
+					game.acknowledge_action(int(done.id))
+					coins_estimated += int(done.total)
 			# Etapa 4.6: the most valuable wheel the MAGIC allows (energy / build points count; chests do not).
 			var wheels: PackedStringArray = Crystal.available(game.state)
 			if not wheels.is_empty() and not game.spin_wheel(now,wheels[-1]).is_empty():
 				game.acknowledge_spin(int(game.state.last_spin.id))
 			buy(game,prefer)
 			if done(game):
-				return {"days":day + 1,"rolls":rolls,"coins_tiles":coins_tiles,"coins_start":coins_start,"coins_estimated":coins_estimated,"energy_tiles":energy_tiles,"done":true}
+				return {"days":day + 1,"rolls":rolls,"coins_tiles":coins_tiles,"coins_start":coins_start,"coins_actions":coins_estimated,"energy_tiles":energy_tiles,"done":true}
 		now += DAY
-	return {"days":MAX_DAYS,"rolls":rolls,"coins_tiles":coins_tiles,"coins_start":coins_start,"coins_estimated":coins_estimated,"energy_tiles":energy_tiles,"done":false,"levels":game.state.levels}
+	return {"days":MAX_DAYS,"rolls":rolls,"coins_tiles":coins_tiles,"coins_start":coins_start,"coins_actions":coins_estimated,"energy_tiles":energy_tiles,"done":false,"levels":game.state.levels}
 
 
 func _run() -> void:
@@ -113,10 +112,10 @@ func _run() -> void:
 		["Activ x1, Piața prioritar",1,active,false,[SLOTS.market]],
 		["Activ x1, Atelierul prioritar",1,active,false,[SLOTS.workshop]],
 		["Activ x1, ordine inversă (Han, Moară, Mină)",1,active,false,[SLOTS.inn,SLOTS.mill,SLOTS.mine]]]
-	print("| Scenariu | A: zile | A: aruncări | A: monede căsuțe / START | B (estimare): zile |")
+	print("| Scenariu | A: zile | A: aruncări | A: monede căsuțe / START / atac+jaf | B (A + energie evenimente estimată): zile |")
 	print("|---|---|---|---|---|")
 	for scenario: Array in scenarios:
-		var a := {"days":0.0,"rolls":0.0,"tiles":0.0,"start":0.0,"done":0}
+		var a := {"days":0.0,"rolls":0.0,"tiles":0.0,"start":0.0,"actions":0.0,"done":0}
 		var b := {"days":0.0,"done":0}
 		var seeds := [11,22,33]
 		for seed_value in seeds:
@@ -125,11 +124,12 @@ func _run() -> void:
 			a.rolls += ra.rolls
 			a.tiles += ra.coins_tiles
 			a.start += ra.coins_start
+			a.actions += ra.coins_actions
 			a.done += int(ra.done)
 			var rb := run(scenario[1],scenario[2],scenario[3],scenario[4],true,seed_value)
 			b.days += rb.days
 			b.done += int(rb.done)
 		var n := float(seeds.size())
-		print("| %s | %.1f%s | %d | %d / %d | %.1f%s |" % [scenario[0],a.days/n,"" if a.done == seeds.size() else " (neterminat)",int(a.rolls/n),int(a.tiles/n),int(a.start/n),
+		print("| %s | %.1f%s | %d | %d / %d / %d | %.1f%s |" % [scenario[0],a.days/n,"" if a.done == seeds.size() else " (neterminat)",int(a.rolls/n),int(a.tiles/n),int(a.start/n),int(a.actions/n),
 			b.days/n,"" if b.done == seeds.size() else " (neterminat)"])
 	quit()

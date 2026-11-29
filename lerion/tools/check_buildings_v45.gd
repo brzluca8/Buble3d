@@ -71,6 +71,8 @@ func land(g: TestSave, origin: int, target: int, multiplier := 1) -> Dictionary:
 	g.busy = false
 	g.state.board_position_index = origin
 	g.state.last_roll = {}
+	# Etapa 4.7: each case starts without a pending ATAC / JAF action (rolls wait for it; see check_raids_v47).
+	g.state.pending_action = {}
 	g.state.energy = 100
 	g.state.tick = T
 	var steps := posmod(target - origin,36)

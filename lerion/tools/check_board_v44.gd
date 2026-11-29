@@ -62,6 +62,8 @@ func land(game: PairSave, origin: int, target: int, multiplier := 1, energy := 1
 	game.busy = false
 	game.state.board_position_index = origin
 	game.state.last_roll = {}
+	# Etapa 4.7: each case starts without a pending ATAC / JAF action (rolls wait for it; see check_raids_v47).
+	game.state.pending_action = {}
 	game.state.energy = energy
 	game.state.tick = T
 	game.state.clock_mark = 0
@@ -433,6 +435,10 @@ func scene() -> void:
 	panel.map.hud.select_multiplier(2)
 	for kind in ["coin_small","coin_medium","coin_large","construction","magic","energy_1","energy_2","energy_3","shield","attack","heist"]:
 		map.game.busy = false
+		# Etapa 4.7: the ATAC landing leaves a pending attack; the DEBUG profile drops it (no reward)
+		# so the next landing can be rolled. The attack itself is covered by check_raids_v47.
+		if not map.game.pending_action().is_empty():
+			check(map.game.cancel_action(),"Panou: acțiunea în așteptare anulată (DEBUG)")
 		panel.land_on_kind(kind)
 		var landed: Dictionary = map.game.state.last_roll.get("landing",{})
 		check(map.game.busy and ECONOMY.kind(map.game.state.board_position_index,36) == kind and landed.get("tile","") == kind and int(map.game.state.last_roll.multiplier) == 2,"Panou: aterizare reală pe " + kind)

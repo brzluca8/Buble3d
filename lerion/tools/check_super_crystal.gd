@@ -169,6 +169,7 @@ func magic_rules() -> void:
 		g.busy = false
 		g.state.energy = 100
 		g.state.board_position_index = 0
+		g.state.pending_action = {}  # Etapa 4.7: no pending ATAC / JAF between cases
 		var steps: int = target
 		g.pair = Vector2i(maxi(1,steps - 6),steps - maxi(1,steps - 6))
 		g.roll(T)
@@ -179,6 +180,7 @@ func magic_rules() -> void:
 		g.state.wallet.magic_points = 0
 		g.busy = false
 		g.state.board_position_index = 0
+		g.state.pending_action = {}  # Etapa 4.7: no pending ATAC / JAF between cases
 		g.pair = Vector2i(2,3)
 		var fragments := int(g.state.wallet.fragments)
 		var receipt := g.roll(T,1)
@@ -188,10 +190,12 @@ func magic_rules() -> void:
 	g.state.wallet.magic_points = 195
 	g.busy = false
 	g.state.board_position_index = 0
+	g.state.pending_action = {}  # Etapa 4.7: no pending ATAC / JAF between cases
 	var capped := g.roll(T,5)
 	check(g.state.wallet.magic_points == 200 and capped.landing.amount == 5 and capped.landing.requested == 50,"Plafon: 195 + 50 → 200, chitanța arată +5 din 50")
 	g.busy = false
 	g.state.board_position_index = 0
+	g.state.pending_action = {}  # Etapa 4.7: no pending ATAC / JAF between cases
 	var full := g.roll(T,1)
 	check(g.state.wallet.magic_points == 200 and full.landing.amount == 0,"La 200: +0, fără sold ascuns")
 	clean(g)
@@ -368,14 +372,14 @@ func compatibility() -> void:
 	g._commit(old)
 	var hashes := files(g)
 	var loaded := Save.new(g.save_prefix.trim_suffix("_board_v3"),T)
-	check(loaded.error.is_empty() and loaded.state.version == 10,"v9 → v10 se încarcă")
+	check(loaded.error.is_empty() and loaded.state.version == Save.VERSION,"v9 → versiunea curentă se încarcă")
 	check(loaded.state.chests == {"wood":2,"silver":1,"gold":1,"legendary":0} and loaded.state.money_chests.is_empty() and loaded.state.album == {"claimed":[]},"Cufere păstrate, câmpuri noi neutre")
 	check(loaded.state.wallet.magic_points == 200 and int(loaded.state.magic_trimmed_at_migration) == 140,"MAGIE peste plafon: 340 → 200, diferența înregistrată")
 	check(loaded.state.crystal_charge == 37 and loaded.state.wallet.coins == 7777 and loaded.state.levels == old.levels,"Progresul vechi al cristalului nu e convertit; restul intact")
 	check(not loaded.pending_spin().is_empty() and Crystal.describe(loaded.state.last_spin) == "Cufăr de aur","Chitanța v1 în așteptare se păstrează și se afișează")
 	check(files(loaded) == hashes,"Încărcarea nu rescrie salvarea")
 	check(loaded.spin_wheel(T,"blue").is_empty(),"Chitanța veche se confirmă înaintea unei rotiri noi")
-	check(loaded.acknowledge_spin(4) and Save.new(g.save_prefix.trim_suffix("_board_v3"),T).state.version == 10,"Confirmarea scrie v10, fără premiu nou")
+	check(loaded.acknowledge_spin(4) and Save.new(g.save_prefix.trim_suffix("_board_v3"),T).state.version == Save.VERSION,"Confirmarea scrie versiunea curentă, fără premiu nou")
 	var bad: Dictionary = loaded.state.duplicate(true)
 	bad.wallet.magic_points = 201
 	check(not loaded._valid_board(bad),"MAGIE peste 200 respinsă în v10")

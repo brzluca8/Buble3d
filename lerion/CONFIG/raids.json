@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "_note": "Etapa 4.7. Atacurile lui Pufi și jafurile lui Pongo, offline, împotriva SATELOR FICTIVE ale jocului (nu jucători reali). Valorile sunt pentru satul 1 la x1; se înmulțesc cu multiplicatorul aruncării și cu factorul satului activ, apoi bonusul Hanului se aplică o singură dată, numai la câștigul atacatorului.",
+  "attack": {
+    "blocked_coins": 100,
+    "success_coins": 350
+  },
+  "heist": {
+    "outcomes": [
+      {"id": "small", "name": "Jaf mic", "coins": 250, "weight": 40},
+      {"id": "big", "name": "Jaf mare", "coins": 600, "weight": 45},
+      {"id": "jackpot", "name": "Jackpot", "coins": 1200, "weight": 15}
+    ]
+  },
+  "villages": {
+    "count": 6,
+    "_names_note": "Nume de sate ale jocului, nu persoane sau profiluri reale.",
+    "names": ["Satul Ciupercuța", "Valea Morcovilor", "Cătunul Fluierici", "Dealul Scorțișoarei", "Poiana Țopăilă", "Satul Gâdilici", "Lunca Năzdrăvanilor", "Cătunul Vântișor", "Satul Clopoțel", "Poiana Bufnițelor"],
+    "level_spread": [-1, 1],
+    "min_level": 1,
+    "shields_max": 3,
+    "coins_min": 4000,
+    "coins_per_level": 1500,
+    "regen_coins_per_hour": 800,
+    "repair_one_damage_hours": 6,
+    "shield_refill_hours": 8
+  },
+  "journal_limit": 30
+}

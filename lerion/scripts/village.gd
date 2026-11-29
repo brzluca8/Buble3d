@@ -8,6 +8,7 @@ const PIVOTS := [Vector3(-0.38,0.82,0.58), Vector3(0,1.48,0.65), Vector3(0,1.81,
 var models: Array[Node3D] = []
 var accents: Array[Node3D] = []
 var levels: Array = []
+var damages: Array = []
 @export_range(1,3) var mill_moves_from_level := 3
 var phase := 0.0
 var mill_angle := 0.0
@@ -24,7 +25,9 @@ func populate(plots: Node3D, saved: Array) -> void:
 		accents.append(accent)
 		accent.position = PIVOTS[i]
 		levels.append(-1)
+		damages.append(0)
 		_add_decor(i, model)
+		_add_damage(i, model)
 		set_level(i, int(saved[i]))
 
 
@@ -33,6 +36,8 @@ func set_level(i: int, level: int) -> void:
 		return
 	levels[i] = level
 	models[i].visible = level > 0
+	if damages.size() > i:
+		set_damage(i, mini(int(damages[i]), level))
 	models[i].find_child("Upgrade2", true, false).visible = level >= 2
 	models[i].find_child("Upgrade3", true, false).visible = level >= 3
 	# Etapa 4.5: levels 4 and 5 add light modular decorations (banner, golden crest), no new models.
@@ -43,6 +48,123 @@ func set_level(i: int, level: int) -> void:
 	for l in levels:
 		animated = animated or int(l) >= 3
 	set_process(animated or (levels.size() > 1 and levels[1] >= mill_moves_from_level))
+
+
+## Etapa 4.7: visible damage that follows the saved count (0..2). Nothing is destroyed: scorch marks,
+## a cracked plank and, at 2 damages, a thin smoke wisp. Repairs hide them again.
+func set_damage(i: int, count: int) -> void:
+	count = clampi(count, 0, 2)
+	damages[i] = count
+	var scorch := models[i].find_child("Avarie1", true, false) as Node3D
+	var broken := models[i].find_child("Avarie2", true, false) as Node3D
+	scorch.visible = count >= 1
+	broken.visible = count >= 2
+	var smoke := broken.find_child("Fum", true, false) as CPUParticles3D
+	if smoke:
+		smoke.emitting = count >= 2 and models[i].visible
+
+
+func damage_count(i: int) -> int:
+	return int(damages[i])
+
+
+## Scorch decals and a broken beam, built once per model (tagged "decor" so the enamel skips them).
+func _add_damage(i: int, model: Node3D) -> void:
+	var bounds := AABB()
+	var first := true
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var box: AABB = part.transform * part.get_aabb()
+		bounds = box if first else bounds.merge(box)
+		first = false
+	var soot := StandardMaterial3D.new()
+	soot.albedo_color = Color(0.16, 0.12, 0.14, 0.78)
+	soot.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soot.roughness = 1.0
+	var charred := StandardMaterial3D.new()
+	charred.albedo_color = Color("#5a3a2c")
+	charred.roughness = 0.9
+	var one := Node3D.new()
+	one.name = "Avarie1"
+	model.add_child(one)
+	var center := bounds.get_center()
+	var front := bounds.end.z + 0.012
+	for k in range(3):
+		var mark := MeshInstance3D.new()
+		mark.set_meta("decor", true)
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.34 - 0.07*k, 0.22 - 0.04*k)
+		mark.mesh = quad
+		mark.material_override = soot
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.position = Vector3(center.x + [-0.22, 0.18, 0.02][k]*bounds.size.x, bounds.position.y + bounds.size.y*[0.32, 0.5, 0.7][k], front)
+		mark.rotation.z = [0.4, -0.7, 1.2][k]
+		one.add_child(mark)
+	var plank := MeshInstance3D.new()
+	plank.set_meta("decor", true)
+	var board := BoxMesh.new()
+	board.size = Vector3(0.5, 0.07, 0.12)
+	plank.mesh = board
+	plank.material_override = charred
+	plank.position = Vector3(center.x + bounds.size.x*0.32, bounds.position.y + 0.08, bounds.end.z + 0.18)
+	plank.rotation = Vector3(0.1, 0.5, 0.25)
+	one.add_child(plank)
+	var two := Node3D.new()
+	two.name = "Avarie2"
+	model.add_child(two)
+	var beam := MeshInstance3D.new()
+	beam.set_meta("decor", true)
+	var bar := BoxMesh.new()
+	bar.size = Vector3(0.08, 0.62, 0.08)
+	beam.mesh = bar
+	beam.material_override = charred
+	beam.position = Vector3(center.x - bounds.size.x*0.34, bounds.position.y + bounds.size.y*0.55, bounds.end.z + 0.05)
+	beam.rotation.z = 0.85
+	two.add_child(beam)
+	var smoke := CPUParticles3D.new()
+	smoke.name = "Fum"
+	var puff := QuadMesh.new()
+	puff.size = Vector2(0.32, 0.32)
+	var haze := StandardMaterial3D.new()
+	haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	haze.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	haze.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	haze.vertex_color_use_as_albedo = true
+	haze.albedo_texture = _soft_dot()
+	puff.material = haze
+	smoke.mesh = puff
+	smoke.amount = 6
+	smoke.lifetime = 2.4
+	smoke.direction = Vector3.UP
+	smoke.spread = 12.0
+	smoke.gravity = Vector3(0.12, 0.35, 0)
+	smoke.initial_velocity_min = 0.2
+	smoke.initial_velocity_max = 0.35
+	smoke.scale_amount_min = 0.7
+	smoke.scale_amount_max = 1.4
+	smoke.color = Color(0.32, 0.3, 0.33, 0.45)
+	smoke.position = Vector3(center.x, bounds.end.y*0.85, center.z)
+	smoke.emitting = false
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	two.add_child(smoke)
+	one.hide()
+	two.hide()
+
+
+static var _dot: Texture2D
+static func _soft_dot() -> Texture2D:
+	if _dot == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.set_color(1, Color(1, 1, 1, 0))
+		var texture := GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(0.5, 0.0)
+		texture.width = 32
+		texture.height = 32
+		_dot = texture
+	return _dot
 
 
 ## Mesh revealed by the upgrade that reached `level` (1..5).

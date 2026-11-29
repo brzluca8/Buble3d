@@ -56,6 +56,15 @@ const RESOURCE_NAMES := {"coins":"Monede","fragments":"Fragmente","build_points"
 const ECONOMY := preload("res://assets/board/economy.tres")
 var shield_input: SpinBox
 var multiplier_menu: OptionButton
+const Raids := preload("res://scripts/economy/raid_service.gd")
+var raid_status: Label
+var raid_log: TextEdit
+var raid_village_menu: OptionButton
+var raid_multiplier := 1
+var raid_shields: SpinBox
+var raid_coins: SpinBox
+var raid_slot: OptionButton
+var raid_damage: SpinBox
 
 func _ready() -> void:
 	if not OS.is_debug_build() or not ProjectSettings.get_setting("lerion/developer_panel",true):
@@ -95,7 +104,7 @@ func _ready() -> void:
 		section.custom_minimum_size.y = 58
 		section.add_theme_font_size_override("font_size",23)
 		layout.add_child(section)
-		var names := ["Resurse","Energie","Zaruri și traseu","Clădiri","Super Cristal","Cufere","Efecte vizuale","Animații și momente","Evenimente","Salvări și diagnostic","Simularea economiei"]
+		var names := ["Resurse","Energie","Zaruri și traseu","Clădiri","Super Cristal","Cufere","Efecte vizuale","Animații și momente","Evenimente","Salvări și diagnostic","Simularea economiei","Atac și jaf"]
 		for title in names:
 			section.add_item(title)
 			var scroll := ScrollContainer.new()
@@ -118,6 +127,7 @@ func _ready() -> void:
 		_events(pages[8].get_child(0))
 		_diagnostics(pages[9].get_child(0))
 		_simulations(pages[10].get_child(0))
+		_raids(pages[11].get_child(0))
 		section.item_selected.connect(show_page)
 		show_page(0)
 		map.hud.roll_requested.connect(apply_speed)
@@ -1148,6 +1158,7 @@ func refresh_data() -> void:
 				"" if g.damage(slot) == 0 else " · reparare completă %d monede" % g.repair_price(slot)]
 		for key: String in balance_labels:
 			balance_labels[key].text = "Sold actual: %d" % (int(map.game.state.get("shields",0)) if key == "shields" else int(map.game.state.wallet.get(key,0)))
+		_refresh_raids()
 		status.text = "DEBUG · căsuța %d · energie %d · niveluri %s" % [map.game.state.board_position_index,map.game.state.energy,str(map.game.state.levels)]
 
 ## Energy and event read-outs, refreshed twice a second while the panel is open.
@@ -1178,3 +1189,300 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	if simulation != null:
 		simulation.cancelled = true
+
+
+# ---- Etapa 4.7: attacks, heists and fictional villages ------------------------------------------
+# Every test uses the real transactions on the DEBUG profile. Forced results exist only here.
+
+func _raids(col: Node) -> void:
+	label(col,"ATAC (Pufi) și JAF (Pongo) pe sate FICTIVE locale. Rezultatele forțate există numai în profilul DEBUG; în Release panoul nu există.")
+	raid_status = label(col,"")
+	raid_status.add_theme_color_override("font_color",Color("#b7f5e8"))
+	label(col,"Multiplicator pentru testele de mai jos")
+	var mult := flow(col)
+	for m in [1,2,5,10]:
+		button(mult,"x%d" % m,func() -> void:
+			raid_multiplier = m
+			confirm(true,"Multiplicator teste: x%d." % m))
+	label(col,"Aterizare reală (zaruri + animație completă)")
+	var land := flow(col)
+	button(land,"Aterizare pe ATAC",func() -> void:
+		map.hud.select_multiplier(raid_multiplier)
+		land_on_kind("attack"))
+	button(land,"Aterizare pe JAF",func() -> void:
+		map.hud.select_multiplier(raid_multiplier)
+		land_on_kind("heist"))
+	var instant := flow(col)
+	button(instant,"ATAC instant",func() -> void: _raid_open("attack"))
+	button(instant,"JAF instant",func() -> void: _raid_open("heist"))
+	label(col,"Sate fictive")
+	var villages := flow(col)
+	raid_village_menu = OptionButton.new()
+	raid_village_menu.custom_minimum_size = Vector2(260,52)
+	raid_village_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	raid_village_menu.clip_text = true
+	villages.add_child(raid_village_menu)
+	button(villages,"Creează satele",func() -> void:
+		result(map.game.ensure_villages_now(),"%d sate fictive în profilul DEBUG." % map.game.state.get("villages",[]).size()))
+	button(villages,"Alege satul",func() -> void:
+		var id := _raid_village_id()
+		result(map.game.choose_village(id),"Acțiunea în așteptare țintește acum %s." % id))
+	var edit := flow(col)
+	chip_label(edit,"Scuturi")
+	raid_shields = number(edit,3,0)
+	button(edit,"Setează",func() -> void: result(map.game.set_village(_raid_village_id(),"shields",int(raid_shields.value)),"Scuturi sat: %d." % int(raid_shields.value)))
+	chip_label(edit,"Monede")
+	raid_coins = number(edit,100000,5000)
+	button(edit,"Setează",func() -> void: result(map.game.set_village(_raid_village_id(),"coins",int(raid_coins.value)),"Monede sat: %d." % int(raid_coins.value)))
+	var hurt := flow(col)
+	raid_slot = OptionButton.new()
+	for slot in range(6):
+		raid_slot.add_item(str(map.game.cfg.buildings.positions[slot].building))
+	hurt.add_child(raid_slot)
+	raid_damage = number(hurt,2,0)
+	button(hurt,"Setează avarii",func() -> void:
+		result(map.game.set_village(_raid_village_id(),"damage",int(raid_damage.value),raid_slot.selected),"Avarii sat: %d." % int(raid_damage.value)))
+	label(col,"Rezultat de jaf forțat (numai DEBUG)")
+	var force := flow(col)
+	for item in [["Aleator",""],["Mic","small"],["Mare","big"],["Jackpot","jackpot"]]:
+		button(force,item[0],func() -> void: result(map.game.force_heist(item[1]),"Jaf forțat: %s." % (item[0])))
+	label(col,"Teste instant pe tranzacțiile reale (fără animație)")
+	var tests := [["Atac blocat",_test_attack.bind("blocked")],["Atac reușit",_test_attack.bind("damaged")],
+		["Mina protejată",_test_mine.bind(false)],["Mina deblocată",_test_mine.bind(true)],["Clădire cu 2 avarii",_test_two_damages],
+		["Atac x10",_test_attack_x10],["Jaf mic",_test_heist.bind("small",-1)],["Jaf mare",_test_heist.bind("big",-1)],
+		["Jaf jackpot",_test_heist.bind("jackpot",-1)],["Victimă fără destule monede",_test_heist.bind("big",300)],
+		["Bonus Han · toate nivelurile",_test_inn],["Repetă aceeași acțiune",_test_repeat],["Repornire în timpul acțiunii",_test_restart],
+		["Întrerupe animația",_test_interrupt],["Anulează acțiunea (DEBUG)",func() -> void: result(map.game.cancel_action(),"Acțiunea în așteptare a fost anulată, fără recompensă.")],
+		["Distribuție 10 000 jafuri",_test_distribution]]
+	var line := flow(col)
+	for item: Array in tests:
+		button(line,item[0],item[1])
+	label(col,"Jurnalul satului (cel mai nou primul). [TEST] = atac de test din «Clădiri» asupra satului tău; [SAT FICTIV] = acțiunile tale.")
+	raid_log = text_area(col,260)
+
+
+## A one-line caption inside a flowing row (no autowrap, so it never collapses to one letter wide).
+func chip_label(parent: Node, text: String) -> Label:
+	var item := label(parent,text)
+	item.autowrap_mode = TextServer.AUTOWRAP_OFF
+	item.size_flags_horizontal = Control.SIZE_FILL
+	item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return item
+
+
+## A row that wraps its buttons onto new lines on narrow screens (Etapa 4.7 page).
+func flow(parent: Node) -> HFlowContainer:
+	var item := HFlowContainer.new()
+	item.add_theme_constant_override("h_separation",8)
+	item.add_theme_constant_override("v_separation",8)
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(item)
+	return item
+
+
+func _raid_village_id() -> String:
+	var list: Array = map.game.state.get("villages",[])
+	if list.is_empty():
+		map.game.ensure_villages_now()
+		list = map.game.state.villages
+	var index := clampi(raid_village_menu.selected,0,list.size() - 1)
+	return str(list[index].id)
+
+
+func _refresh_raids() -> void:
+	if not is_instance_valid(raid_status):
+		return
+	var g = map.game
+	var pending: Dictionary = g.pending_action()
+	var text := "Acțiune în așteptare: %s" % ("niciuna" if pending.is_empty() else "%s #%d · x%d · %s" % [pending.kind,int(pending.id),int(pending.multiplier),str(g.action_village().get("name",""))])
+	var done: Dictionary = g.state.get("last_action",{})
+	if not done.is_empty():
+		text += "\nUltima: #%d %s · %s · %s · +%d monede (Han +%d) · %s" % [int(done.id),done.kind,str(done.village_name),str(done.result),int(done.total),int(done.inn_bonus),"afișată" if done.presented else "NEAFIȘATĂ"]
+	text += "\nJaf forțat: %s · multiplicator teste x%d" % [g.forced_heist if not g.forced_heist.is_empty() else "aleator",raid_multiplier]
+	raid_status.text = text
+	var list: Array = g.state.get("villages",[])
+	if raid_village_menu.item_count != list.size() or (list.size() > 0 and raid_village_menu.get_item_text(0).get_slice(" ·",0) != str(list[0].name)):
+		var keep := raid_village_menu.selected
+		raid_village_menu.clear()
+		for v: Dictionary in list:
+			raid_village_menu.add_item("%s · scuturi %d · monede %d" % [v.name,int(v.shields),int(v.coins)])
+		if keep >= 0 and keep < list.size():
+			raid_village_menu.select(keep)
+	else:
+		for i in range(list.size()):
+			raid_village_menu.set_item_text(i,"%s · scuturi %d · monede %d" % [list[i].name,int(list[i].shields),int(list[i].coins)])
+	raid_log.text = g.raid_log_text()
+
+
+## Prepares a pending action of `kind` (one real roll on its tile), with no animation.
+func _raid_prepare(kind: String) -> bool:
+	var g = map.game
+	if g.busy or map.raid_active():
+		confirm(false,"Așteaptă terminarea animației sau închide satul advers.")
+		return false
+	if not g.pending_action().is_empty():
+		g.cancel_action()
+	if g.prepare_action(kind,raid_multiplier).is_empty():
+		confirm(false,"Pregătire refuzată: %s" % g.last_refusal)
+		return false
+	return true
+
+
+func _raid_open(kind: String) -> void:
+	if not _raid_prepare(kind):
+		return
+	sync_map()
+	close_panel()
+	map.open_raid()
+
+
+## Runs one real resolve on the pending village after `setup` changes it. Returns the receipt.
+func _raid_run(kind: String, setup: Callable, slot := -1) -> Dictionary:
+	if not _raid_prepare(kind):
+		return {}
+	var g = map.game
+	var id := str(g.pending_action().village_id)
+	setup.call(id)
+	var village: Dictionary = g.action_village()
+	if slot < 0:
+		var targets: PackedInt32Array = g.action_targets(village,kind)
+		if targets.is_empty():
+			confirm(false,"Nicio clădire eligibilă în satul pregătit.")
+			return {}
+		slot = targets[0]
+	var receipt: Dictionary = g.resolve_action(slot)
+	if not receipt.is_empty():
+		g.acknowledge_action(int(receipt.id))
+	sync_map()
+	return receipt
+
+
+func _test_attack(expected: String) -> void:
+	var g = map.game
+	var receipt := _raid_run("attack",func(id: String) -> void:
+		g.set_village(id,"shields",1 if expected == "blocked" else 0))
+	if receipt.is_empty():
+		return
+	var ok: bool = str(receipt.result) == expected and int(receipt.coins) == Raids.attack_coins(expected == "blocked",raid_multiplier)
+	confirm(ok,"%s · %s · scuturi %d → %d · avarii %d → %d · +%d (+%d Han)." % ["ATAC BLOCAT" if expected == "blocked" else "ATAC REUȘIT",str(receipt.building),
+		int(receipt.shields_before),int(receipt.shields_after),int(receipt.damage_before),int(receipt.damage_after),int(receipt.coins),int(receipt.inn_bonus)])
+
+
+func _test_mine(unlocked: bool) -> void:
+	var g = map.game
+	if not _raid_prepare("attack"):
+		return
+	var id := str(g.pending_action().village_id)
+	g.set_village(id,"shields",0)
+	g.set_village(id,"level",1,0)
+	for slot in range(1,6):
+		g.set_village(id,"level",maxi(1,int(g.action_village().levels[slot])),slot)
+		g.set_village(id,"damage",1 if unlocked else 0,slot)
+	g.set_village(id,"damage",0,0)
+	var before: Dictionary = g.state.duplicate(true)
+	var receipt: Dictionary = g.resolve_action(0)
+	if unlocked:
+		var ok := not receipt.is_empty() and str(receipt.result) == "damaged" and int(receipt.damage_after) == 1
+		if ok:
+			g.acknowledge_action(int(receipt.id))
+		confirm(ok,"Mina deblocată (toate cele 5 au avarii): atacul reușește, avaria Minei 0 → 1. Fără cristale din atac.")
+	else:
+		confirm(receipt.is_empty() and g.state == before,"Mina protejată: refuz «%s», nimic consumat." % g.last_refusal)
+	sync_map()
+
+
+func _test_two_damages() -> void:
+	var g = map.game
+	if not _raid_prepare("attack"):
+		return
+	var id := str(g.pending_action().village_id)
+	g.set_village(id,"shields",2)
+	g.set_village(id,"level",3,2)
+	g.set_village(id,"damage",2,2)
+	var before: Dictionary = g.state.duplicate(true)
+	var receipt: Dictionary = g.resolve_action(2)
+	confirm(receipt.is_empty() and g.state == before and int(g.action_village().shields) == 2,"Clădire cu 2 avarii: refuz «%s»; scutul NU s-a consumat." % g.last_refusal)
+	sync_map()
+
+
+func _test_attack_x10() -> void:
+	var keep := raid_multiplier
+	raid_multiplier = 10
+	_test_attack("damaged")
+	raid_multiplier = keep
+
+
+func _test_heist(outcome: String, coins: int) -> void:
+	var g = map.game
+	var keep: String = g.forced_heist
+	g.force_heist(outcome)
+	var receipt := _raid_run("heist",func(id: String) -> void:
+		if coins >= 0:
+			g.set_village(id,"coins",coins))
+	g.force_heist(keep)
+	if receipt.is_empty():
+		return
+	var base := Raids.heist_coins(outcome,raid_multiplier)
+	var ok: bool = str(receipt.result) == outcome and int(receipt.stolen) == mini(base,int(receipt.victim_coins_before)) and int(receipt.total) == int(receipt.stolen) + int(receipt.inn_bonus)
+	confirm(ok,"Jaf %s x%d: furate %d (din %d posibile; satul avea %d) · Bonus Han %d · TOTAL %d." % [outcome,raid_multiplier,int(receipt.stolen),base,
+		int(receipt.victim_coins_before),int(receipt.inn_bonus),int(receipt.total)])
+
+
+func _test_inn() -> void:
+	var lines := PackedStringArray()
+	for level in range(6):
+		lines.append("Han %d (+%d%%): atac reușit 350 → %d · jaf mare 600 → %d (victima pierde 600)" % [level,ECONOMY.inn_percent(level),
+			350 + Raids.inn_bonus(350,level),600 + Raids.inn_bonus(600,level)])
+	lines.append("Exemplu: atac reușit x5 cu Han 5 → 1750 + %d = %d" % [Raids.inn_bonus(1750,5),1750 + Raids.inn_bonus(1750,5)])
+	raid_log.text = "\n".join(lines)
+	confirm(Raids.inn_bonus(1750,5) == 875,"Bonus Han calculat pentru nivelurile 0–5 (vezi jurnalul de mai jos).")
+
+
+func _test_repeat() -> void:
+	var g = map.game
+	var receipt := _raid_run("attack",func(_id: String) -> void: pass)
+	if receipt.is_empty():
+		return
+	var before: Dictionary = g.state.duplicate(true)
+	var again: Dictionary = g.resolve_action(int(receipt.slot))
+	confirm(again.is_empty() and g.state == before,"A doua rezolvare a aceleiași acțiuni este refuzată; monedele nu se dublează.")
+
+
+func _test_restart() -> void:
+	var g = map.game
+	if not _raid_prepare("heist"):
+		return
+	var pending: Dictionary = g.pending_action().duplicate(true)
+	var reopened = Profile.new()
+	var same_pending: bool = reopened.pending_action() == pending
+	# The reopened game refuses a new roll while the action waits (nothing is written).
+	var no_roll: bool = reopened.roll().is_empty()
+	var receipt: Dictionary = g.resolve_action(g.action_targets(g.action_village(),"heist")[0])
+	reopened = Profile.new()
+	var same_receipt: bool = not receipt.is_empty() and reopened.unpresented_action() == receipt and int(reopened.state.wallet.coins) == int(g.state.wallet.coins)
+	sync_map()
+	confirm(same_pending and same_receipt and no_roll,"Repornire: acțiunea în așteptare se redeschide identic (fără aruncare nouă); după rezultat, chitanța și monedele se păstrează și se afișează la pornire.")
+
+
+func _test_interrupt() -> void:
+	if not _raid_prepare("attack"):
+		return
+	sync_map()
+	close_panel()
+	map.open_raid()
+	var g = map.game
+	var slot: int = g.action_targets(g.action_village(),"attack")[0]
+	map.raid_screen.choose(slot)
+	map.raid_screen._confirm()
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if map.raid_active():
+			map.raid_stage.skip())
+
+
+func _test_distribution() -> void:
+	var seen: Dictionary = map.game.simulate_heists(10000,47)
+	var lines := PackedStringArray()
+	for item: Dictionary in Raids.heist_outcomes():
+		lines.append("%s: %d (%.1f%%, configurat %d%%)" % [item.id,int(seen[item.id]),float(seen[item.id])/100.0,int(item.weight)])
+	raid_log.text = "\n".join(lines)
+	confirm(true,"10 000 de extrageri reale de jaf (sămânță 47), nimic salvat.")

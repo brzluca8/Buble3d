@@ -8,8 +8,9 @@ const Crystal := preload("res://scripts/crystal/super_crystal_service.gd")
 const Energy := preload("res://scripts/economy/energy_service.gd")
 const Events := preload("res://scripts/economy/event_service.gd")
 const Cards := preload("res://scripts/economy/card_service.gd")
+const Raids := preload("res://scripts/economy/raid_service.gd")
 const WALLET := ["coins","build_points","fragments","tickets"]
-const VERSION := 10
+const VERSION := 11
 ## Why the last roll request was refused (not enough energy, invalid multiplier). Empty after a roll.
 var last_refusal := ""
 
@@ -74,6 +75,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		_add_board_fields(next)
 		_add_building_fields(next)
 		_add_crystal_v10_fields(next)
+		_add_raid_fields(next)
 		if not _commit(next):
 			state.clear()
 			return
@@ -95,6 +97,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		_add_board_fields(migrated)
 		_add_building_fields(migrated)
 		_add_crystal_v10_fields(migrated)
+		_add_raid_fields(migrated)
 		if not _commit(migrated):
 			state.clear()
 			return
@@ -109,6 +112,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		_add_board_fields(state)
 		_add_building_fields(state)
 		_add_crystal_v10_fields(state)
+		_add_raid_fields(state)
 	state.wallet.quest_tokens = int(state.wallet.quest_tokens)
 	# JSON numbers are doubles. Restore integer resource and movement counters.
 	for field: String in ["version","energy","seq","tick","laps","board_position_index","tile_count","crystal_charge","super_crystal_remaining_landings"]:
@@ -129,7 +133,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		if last.has(field):
 			last[field] = int(last[field])
 	if last.has("landing") and not last.landing.is_empty():
-		for field: String in ["amount","base","multiplier","requested","shields","bonus_percent"]:
+		for field: String in ["amount","base","multiplier","requested","shields","bonus_percent","action_id"]:
 			if last.landing.has(field):
 				last.landing[field] = int(last.landing[field])
 	for i in range(6):
@@ -141,6 +145,7 @@ func _init(prefix := "user://satul_trasnitilor", now := -1) -> void:
 		if state.last_spin.has(field):
 			state.last_spin[field] = int(state.last_spin[field])
 	state.money_chest_seq = int(state.money_chest_seq)
+	_cast_raid_fields(state)
 	for chest: Dictionary in state.money_chests:
 		for field: String in ["id","coins","village"]:
 			chest[field] = int(chest[field])
@@ -224,10 +229,69 @@ func _valid_board(s: Variant) -> bool:
 		return false
 	if s.version >= 9 and not _valid_buildings(s):
 		return false
+	if s.version >= 11 and not _valid_raids(s):
+		return false
 	# crystal_charge is the retired roll counter (Etapele 3.0–4.5): kept for old saves, no longer used.
 	if s.version >= 10 and not _integer(s.wallet.get("magic_points"),Crystal.magic_cap()):
 		return false
 	return _integer(s.crystal_charge,LEGACY_CHARGE_MAX) and _integer(s.super_crystal_remaining_landings,3)
+
+
+## Etapa 4.7 fields: the pending social action (attack / heist) saved with the roll, the last action
+## receipt, the fictional villages (persistent), and the village journal. Nothing is generated here:
+## villages are created inside the first roll that needs one.
+func _add_raid_fields(s: Dictionary) -> void:
+	for field: String in ["pending_action","last_action"]:
+		if not s.has(field):
+			s[field] = {}
+	for field: String in ["villages","raid_log"]:
+		if not s.has(field):
+			s[field] = []
+	for field: String in ["action_seq","village_seq"]:
+		if not s.has(field):
+			s[field] = 0
+
+
+const ACTION_INTS := ["id","multiplier","tile","created","slot","base","coins","stolen","inn_percent","inn_bonus","total",
+	"damage_before","damage_after","functional_before","functional_after","shields_before","shields_after","time",
+	"victim_coins_before","victim_coins_after","event_points"]
+
+func _cast_raid_fields(s: Dictionary) -> void:
+	s.action_seq = int(s.action_seq)
+	s.village_seq = int(s.village_seq)
+	for receipt: Dictionary in [s.pending_action,s.last_action]:
+		for field: String in ACTION_INTS:
+			if receipt.has(field):
+				receipt[field] = int(receipt[field])
+		if receipt.get("event") is Dictionary and receipt.event.has("multiplier"):
+			receipt.event.multiplier = int(receipt.event.multiplier)
+	for village: Dictionary in s.villages:
+		for field: String in ["shields","coins","coins_max","updated","tint","visits"]:
+			village[field] = int(village.get(field,0))
+		for slot in range(6):
+			village.levels[slot] = int(village.levels[slot])
+			village.damage[slot] = int(village.damage[slot])
+	for entry: Dictionary in s.raid_log:
+		for field: String in ACTION_INTS:
+			if entry.has(field):
+				entry[field] = int(entry[field])
+
+
+func _valid_raids(s: Dictionary) -> bool:
+	if not s.get("pending_action") is Dictionary or not s.get("last_action") is Dictionary or not s.get("villages") is Array or not s.get("raid_log") is Array:
+		return false
+	if not _integer(s.get("action_seq")) or not _integer(s.get("village_seq")):
+		return false
+	var pending: Dictionary = s.pending_action
+	if not pending.is_empty() and (pending.get("kind") not in Raids.KINDS or not _integer(pending.get("id")) or not RULES.valid_multiplier(int(pending.get("multiplier",0))) or not pending.get("village_id") is String):
+		return false
+	var done: Dictionary = s.last_action
+	if not done.is_empty() and (done.get("kind") not in Raids.KINDS or not _integer(done.get("id")) or not _integer(done.get("total")) or not done.get("presented") is bool):
+		return false
+	for village: Variant in s.villages:
+		if not Raids.valid_village(village,_integer):
+			return false
+	return s.raid_log.size() <= int(Raids.config().journal_limit)
 
 
 ## Etapa 4.6 fields: legendary chests, money chests (fixed value), album data, MAGIC within the cap.
@@ -308,6 +372,9 @@ func roll(now := -1, multiplier := 1) -> Dictionary:
 	if not RULES.valid_multiplier(multiplier):
 		last_refusal = "Multiplicator invalid: x%d." % multiplier
 		return {}
+	if not state.get("pending_action",{}).is_empty():
+		last_refusal = "Termină mai întâi %s în așteptare." % ("atacul" if state.pending_action.kind == "attack" else "jaful")
+		return {}
 	now = clock(now)
 	var next := state.duplicate(true)
 	_add_board_fields(next)
@@ -332,6 +399,11 @@ func roll(now := -1, multiplier := 1) -> Dictionary:
 	var level := _functional(next,slot) if slot >= 0 else 0
 	var landing := ECONOMY.award(steps[-1], RULES.tile_count, level, multiplier)
 	_apply_landing(next,landing)
+	if landing.has("action"):
+		# Etapa 4.7: the social action is saved with the roll (one transaction), with the roll's own
+		# multiplier and the chosen fictional village. Its outcome is decided later, once.
+		_add_raid_fields(next)
+		landing.action_id = _open_action(next,str(landing.action),multiplier,steps[-1],now)
 	next.last_roll = {"a":faces.x,"b":faces.y,"from":origin,"start_coins":bonus,"landing":landing,
 		"multiplier":multiplier,"energy_cost":cost}
 	# Event points are an extra, granted only for the tile where the roll stopped.
@@ -718,15 +790,29 @@ func resolve_attack(slot: int) -> Dictionary:
 		last_refusal = "Mina este protejată: toate celelalte cinci clădiri trebuie să aibă o avarie." if building_id(slot) == MINE and _functional(state,slot) >= 1 and damage(slot) < ECONOMY.max_damage else "Clădirea nu mai poate fi avariată."
 		return {"result":"refused","slot":slot}
 	var next := state.duplicate(true)
-	var result := "blocked"
-	if int(next.shields) > 0:
-		next.shields = int(next.shields) - 1
-	else:
-		next.damage[slot] = int(next.damage[slot]) + 1
-		result = "damaged"
+	var result := _apply_attack(next,slot)
+	# DEBUG / future server path on the player's own village: recorded as a test entry, not an attack.
+	_add_raid_fields(next)
+	_journal(next,{"direction":"incoming","source":"test","attacker":"Developer Panel","kind":"attack","slot":slot,
+		"building":building_name(slot),"result":result,"shield_used":result == "blocked","damage_after":int(next.damage[slot]),"time":clock()})
 	if not _commit(next):
 		return {}
 	return {"result":result,"slot":slot,"shields":int(state.shields),"damage":damage(slot)}
+
+
+## One attack on an eligible building of `target` (the player's village or a fictional one): a shield
+## absorbs it (one shield, no damage), otherwise exactly one damage. Eligibility is checked by the caller
+## BEFORE this, so a shield is never spent on a building that cannot be attacked.
+func _apply_attack(target: Dictionary, slot: int) -> String:
+	if int(target.shields) > 0:
+		target.shields = int(target.shields) - 1
+		return "blocked"
+	target.damage[slot] = int(target.damage[slot]) + 1
+	return "damaged"
+
+
+func building_name(slot: int) -> String:
+	return str(cfg.buildings.positions[slot].building) if slot >= 0 and slot < cfg.buildings.positions.size() else ""
 
 
 # Crystal Mine: manual 24 h cycles. One finished cycle waits until it is collected; no backlog.
@@ -805,3 +891,206 @@ func collect_mine(now := -1) -> Dictionary:
 	if not _commit(next):
 		return {}
 	return receipt.duplicate()
+
+
+
+# ---- Attacks (Pufi) and heists (Pongo) against fictional villages (Etapa 4.7) ---------------------
+# Flow: the roll that lands on ATAC / JAF saves `pending_action` (id, kind, multiplier, village). The
+# player picks a building; resolve_action() validates it, decides the outcome once, changes the
+# fictional village and the player's wallet, writes the receipt and the journal, and saves ONCE.
+# The animation only presents `last_action`. Until the action is resolved no new roll is allowed.
+
+## Creates the pending action on `next` (inside the roll transaction). Returns its id.
+func _open_action(next: Dictionary, kind: String, multiplier: int, tile: int, now: int) -> int:
+	var rng_local := rng
+	Raids.ensure_villages(next,rng_local,now)
+	for village: Dictionary in next.villages:
+		Raids.regenerate(village,now)
+	var chosen := _pick_village(next,kind)
+	if chosen.is_empty():
+		chosen = _replace_exhausted(next,kind,now)
+	next.action_seq = int(next.action_seq) + 1
+	next.pending_action = {"id":int(next.action_seq),"kind":kind,"multiplier":multiplier,"tile":tile,
+		"village_id":str(chosen.id),"created":now}
+	return int(next.action_seq)
+
+
+## Villages with at least one possible action of this kind; the least visited first.
+func _pick_village(s: Dictionary, kind: String) -> Dictionary:
+	var eligible := []
+	for village: Dictionary in s.villages:
+		if not action_targets(village,kind).is_empty():
+			eligible.append(village)
+	if eligible.is_empty():
+		return {}
+	var fewest := INF
+	for village: Dictionary in eligible:
+		fewest = minf(fewest,float(village.visits))
+	var least := eligible.filter(func(v: Dictionary) -> bool: return float(v.visits) == fewest)
+	return least[rng.randi_range(0,least.size() - 1)]
+
+
+## No village can host this action: the most exhausted one is replaced by a new fictional village
+## (new id, documented). Nothing is granted by the replacement itself.
+func _replace_exhausted(s: Dictionary, kind: String, now: int) -> Dictionary:
+	var worst := 0
+	var worst_score := -1
+	for i in range(s.villages.size()):
+		var v: Dictionary = s.villages[i]
+		var score := int(v.damage.reduce(func(a: int, b: int) -> int: return a + b,0)) + (1000 if int(v.coins) <= 0 else 0)
+		if score > worst_score:
+			worst_score = score
+			worst = i
+	s.village_seq = int(s.village_seq) + 1
+	var fresh := Raids.generate_village(rng,int(Raids.village_rules().count) + int(s.village_seq),s.levels,now)
+	s.villages[worst] = fresh
+	return fresh
+
+
+## Buildings that can receive this action: attack = one more damage possible (max 2, functional >= 1,
+## Mine only behind the last line of defence); heist = any built building (no damage, coins only).
+func action_targets(village: Dictionary, kind: String) -> PackedInt32Array:
+	var slots := PackedInt32Array()
+	if kind == "heist":
+		if int(village.get("coins",0)) <= 0:
+			return slots
+		for slot in range(6):
+			if int(village.levels[slot]) > 0:
+				slots.append(slot)
+		return slots
+	for slot in range(6):
+		if can_damage(slot,village):
+			slots.append(slot)
+	return slots
+
+
+## Why a building cannot be chosen ("" when it can), for the selection screen.
+func action_block(village: Dictionary, kind: String, slot: int) -> String:
+	if int(village.levels[slot]) == 0:
+		return "Clădire neconstruită"
+	if kind == "heist":
+		return "" if int(village.get("coins",0)) > 0 else "Satul nu mai are monede"
+	if building_id(slot) == MINE and not mine_attackable(village) and _functional(village,slot) >= 1 and int(village.damage[slot]) < ECONOMY.max_damage:
+		return "Protejată: Ultima linie de apărare"
+	if int(village.damage[slot]) >= ECONOMY.max_damage:
+		return "Avarii maxime (2/2)"
+	if _functional(village,slot) < 1:
+		return "Nivel funcțional 0"
+	return ""
+
+
+func pending_action() -> Dictionary:
+	return state.get("pending_action",{})
+
+
+func action_village() -> Dictionary:
+	var pending := pending_action()
+	return Raids.find_village(state,str(pending.get("village_id",""))) if not pending.is_empty() else {}
+
+
+func _draw_heist() -> String:
+	return Raids.draw_heist(rng)
+
+
+## Resolves the pending action on `slot`. Returns the receipt, or {} and changes nothing when there is
+## no pending action, the building is not eligible (no shield is spent) or the save fails.
+func resolve_action(slot: int, now := -1) -> Dictionary:
+	last_refusal = ""
+	if busy or state.is_empty() or pending_action().is_empty():
+		return {}
+	now = clock(now)
+	var next := state.duplicate(true)
+	var pending: Dictionary = next.pending_action
+	var village := Raids.find_village(next,str(pending.village_id))
+	if village.is_empty() or slot < 0 or slot >= 6:
+		last_refusal = "Sat sau clădire necunoscută."
+		return {}
+	var kind := str(pending.kind)
+	var why := action_block(village,kind,slot)
+	if not why.is_empty():
+		last_refusal = why
+		return {}
+	var multiplier := int(pending.multiplier)
+	var inn_level := _functional(next,building_slot("right_bottom"))
+	var receipt := {"id":int(pending.id),"kind":kind,"multiplier":multiplier,"tile":int(pending.tile),"slot":slot,
+		"building":building_name(slot),"village_id":str(village.id),"village_name":str(village.name),"target_kind":str(village.kind),
+		"attacker_id":"local_player","victim_id":str(village.id),"time":now,"presented":false,
+		"inn_percent":ECONOMY.inn_percent(inn_level),"event_points":0}
+	if kind == "attack":
+		receipt.shields_before = int(village.shields)
+		receipt.damage_before = int(village.damage[slot])
+		receipt.functional_before = _functional(village,slot)
+		var result := _apply_attack(village,slot)
+		receipt.result = result
+		receipt.shields_after = int(village.shields)
+		receipt.damage_after = int(village.damage[slot])
+		receipt.functional_after = _functional(village,slot)
+		receipt.base = Raids.attack_coins(result == "blocked",multiplier)
+		receipt.coins = receipt.base
+	else:
+		var outcome := _draw_heist()
+		receipt.result = outcome
+		receipt.base = Raids.heist_coins(outcome,multiplier)
+		receipt.victim_coins_before = int(village.coins)
+		# The victim can never lose more than it has; the Inn bonus below is not taken from it.
+		receipt.stolen = mini(int(receipt.base),int(village.coins))
+		village.coins = int(village.coins) - int(receipt.stolen)
+		receipt.victim_coins_after = int(village.coins)
+		receipt.coins = receipt.stolen
+	receipt.inn_bonus = Raids.inn_bonus(int(receipt.coins),inn_level)
+	receipt.total = int(receipt.coins) + int(receipt.inn_bonus)
+	village.visits = int(village.visits) + 1
+	next.wallet.coins = int(next.wallet.coins) + int(receipt.total)
+	# Prepared for Etapa 4.8: the event hook receives the outcome and the multiplier; no points yet.
+	receipt.event = {"type":"attack_completed" if kind == "attack" else "heist_completed","result":str(receipt.result),"multiplier":multiplier}
+	receipt.event_points = Events.action_points(next,str(receipt.event.type),str(receipt.result),multiplier,now)
+	# Same key type as a reloaded save (JSON), so the receipt compares equal after a restart.
+	receipt = _plain(receipt)
+	next.last_action = receipt
+	next.pending_action = {}
+	_journal(next,{"direction":"outgoing","source":"fictional","attacker":"Tu","victim":str(village.name),"kind":kind,"slot":slot,
+		"building":str(receipt.building),"result":str(receipt.result),"shield_used":str(receipt.result) == "blocked",
+		"damage_after":int(receipt.get("damage_after",0)),"coins_lost":int(receipt.get("stolen",0)),"coins":int(receipt.total),"time":now,"id":int(receipt.id)})
+	if not _commit(next):
+		return {}
+	return receipt.duplicate(true)
+
+
+static func _plain(source: Dictionary) -> Dictionary:
+	var out := {}
+	for key: Variant in source:
+		var value: Variant = source[key]
+		out[str(key)] = _plain(value) if value is Dictionary else value
+	return out
+
+
+## Tests and simulations: resolves the pending action on its first eligible building.
+func resolve_action_auto(now := -1) -> Dictionary:
+	var village := action_village()
+	if village.is_empty():
+		return {}
+	var targets := action_targets(village,str(pending_action().kind))
+	return resolve_action(targets[0],now) if not targets.is_empty() else {}
+
+
+## A confirmed action whose presentation was not acknowledged (closed during the animation).
+func unpresented_action() -> Dictionary:
+	var receipt: Dictionary = state.get("last_action",{})
+	return receipt if not receipt.is_empty() and not receipt.presented else {}
+
+
+func acknowledge_action(id: int) -> bool:
+	var receipt := unpresented_action()
+	if busy or receipt.is_empty() or int(receipt.id) != id:
+		return false
+	var next := state.duplicate(true)
+	next.last_action.presented = true
+	return _commit(next)
+
+
+## Village journal (newest last), limited. Outgoing entries are attacks on fictional villages; incoming
+## entries are DEBUG tests today and, later, real attacks delivered by the server.
+func _journal(next: Dictionary, entry: Dictionary) -> void:
+	next.raid_log.append(entry)
+	while next.raid_log.size() > int(Raids.config().journal_limit):
+		next.raid_log.pop_front()

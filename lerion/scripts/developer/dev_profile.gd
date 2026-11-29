@@ -7,6 +7,8 @@ var memory_only := false
 var forced_pair := Vector2i.ZERO
 var forced_prize := ""
 var forced_rarity := ""
+## Etapa 4.7: forced heist outcome ("small" / "big" / "jackpot"), DEBUG only.
+var forced_heist := ""
 var recording := false
 var op := ""
 const LOG_LIMIT := 40
@@ -324,6 +326,125 @@ func simulate_attack(slot: int) -> Dictionary:
 	op = ""
 	return receipt
 
+# ---- Attacks and heists (Etapa 4.7) ------------------------------------------------------------
+
+func _draw_heist() -> String:
+	return Raids.draw_heist(rng,forced_heist if allowed() else "")
+
+func force_heist(id: String) -> bool:
+	if not allowed() or busy or (not id.is_empty() and Raids.heist_outcome(id).is_empty()):
+		return false
+	forced_heist = id
+	return true
+
+## Lands on the nearest ATAC / JAF tile at `multiplier` with enough energy (DEBUG): one real roll.
+func prepare_action(kind: String, multiplier := 1, tile := -1) -> Dictionary:
+	if not allowed() or busy or not pending_action().is_empty():
+		last_refusal = "Există deja o acțiune în așteptare." if not pending_action().is_empty() else ""
+		return {}
+	var target := tile if tile >= 0 and ECONOMY.kind(tile,RULES.tile_count) == kind else tile_of_kind(kind)
+	if target < 0 or not force_landing(target):
+		return {}
+	var need := RULES.roll_cost(multiplier)
+	if int(state.energy) < need and not set_resource("energy",need):
+		return {}
+	op = "%s x%d" % [kind,multiplier]
+	var receipt := roll(-1,multiplier)
+	op = ""
+	busy = false
+	forced_pair = Vector2i.ZERO
+	return receipt
+
+## Points the pending action at another fictional village (DEBUG "alege satul").
+func choose_village(id: String) -> bool:
+	if not allowed() or busy or pending_action().is_empty() or Raids.find_village(state,id).is_empty():
+		return false
+	var next := state.duplicate(true)
+	next.pending_action.village_id = id
+	op = "village %s" % id
+	return _commit(next)
+
+## Edits one fictional village for tests: shields, coins, or damage of one building (within limits).
+func set_village(id: String, field: String, value: int, slot := -1) -> bool:
+	if not allowed() or busy:
+		return false
+	var next := state.duplicate(true)
+	_add_raid_fields(next)
+	Raids.ensure_villages(next,rng,clock())
+	var village := Raids.find_village(next,id)
+	if village.is_empty():
+		return false
+	match field:
+		"shields":
+			if value < 0 or value > int(Raids.village_rules().shields_max):
+				return false
+			village.shields = value
+		"coins":
+			if value < 0:
+				return false
+			village.coins_max = maxi(int(village.coins_max),value)
+			village.coins = value
+		"damage":
+			if slot < 0 or slot >= 6 or value < 0 or value > mini(ECONOMY.max_damage,int(village.levels[slot])):
+				return false
+			village.damage[slot] = value
+		"level":
+			if slot < 0 or slot >= 6 or value < 0 or value > max_level(slot):
+				return false
+			village.levels[slot] = value
+			village.damage[slot] = mini(int(village.damage[slot]),mini(value,ECONOMY.max_damage))
+		_:
+			return false
+	village.updated = clock()
+	op = "village %s %s=%d" % [id,field,value]
+	return _commit(next)
+
+## Creates the fictional villages now (normally done by the first ATAC / JAF roll).
+func ensure_villages_now() -> bool:
+	if not allowed() or busy:
+		return false
+	var next := state.duplicate(true)
+	_add_raid_fields(next)
+	Raids.ensure_villages(next,rng,clock())
+	return _commit(next)
+
+## DEBUG only: drops the pending action without any reward (test "abandon"). Never in Release.
+func cancel_action() -> bool:
+	if not allowed() or busy or pending_action().is_empty():
+		return false
+	var next := state.duplicate(true)
+	next.pending_action = {}
+	op = "cancel action"
+	return _commit(next)
+
+## Heist outcome distribution with the real draw, on a copy (nothing is saved).
+func simulate_heists(count: int, seed_value: int) -> Dictionary:
+	var local := RandomNumberGenerator.new()
+	local.seed = seed_value
+	var seen := {}
+	for item: Dictionary in Raids.heist_outcomes():
+		seen[item.id] = 0
+	for i in range(count):
+		var id := Raids.draw_heist(local)
+		seen[id] = int(seen[id]) + 1
+	return seen
+
+func raid_log_text() -> String:
+	var lines := PackedStringArray()
+	var log: Array = state.get("raid_log",[])
+	for i in range(log.size() - 1,-1,-1):
+		var e: Dictionary = log[i]
+		var when := Time.get_datetime_string_from_unix_time(int(e.get("time",0)),true)
+		var what := "%s → %s · %s" % [str(e.get("attacker","")),str(e.get("victim","satul tău")),str(e.get("building",""))]
+		var tag := "[TEST] " if str(e.get("source","")) == "test" else ("[SAT FICTIV] " if str(e.get("source","")) == "fictional" else "")
+		var outcome := str(e.get("result",""))
+		if str(e.get("kind","")) == "heist":
+			outcome = "jaf %s · -%d monede victimei" % [outcome,int(e.get("coins_lost",0))]
+		else:
+			outcome = ("scut folosit" if bool(e.get("shield_used",false)) else "avarie %d/2" % int(e.get("damage_after",0)))
+		lines.append("%s%s · %s · %s" % [tag,when,what,outcome])
+	return "\n".join(lines) if not lines.is_empty() else "Jurnalul satului este gol."
+
 ## Moves the running Mine cycle so it ends now (keeps its 24 h length and its id).
 func finish_mine_cycle() -> bool:
 	if not allowed() or busy or state.mine.state != "producing":
@@ -376,6 +497,7 @@ func reset_profile(confirmed: bool) -> bool:
 	forced_pair = Vector2i.ZERO
 	forced_prize = ""
 	forced_rarity = ""
+	forced_heist = ""
 	return _commit(next)
 
 func set_future(charge: int, later: bool, prize: String) -> bool:
@@ -394,6 +516,7 @@ func energy_overflow_test(value: int) -> Dictionary:
 	trial.state.energy = clampi(value,101,10000)
 	trial.state.board_position_index = 0
 	trial.state.last_roll = {}
+	trial.state.pending_action = {}
 	trial.state.debug_regen_off = false
 	trial.force_pair(Vector2i(1,1))
 	var before: int = trial.state.energy
@@ -564,7 +687,7 @@ func duplicate_claim_test(milestone_id: String) -> Dictionary:
 
 # ---- Selective reset, history -----------------------------------------------------------------
 
-const RESET_PARTS := {"energy":"Energie","chests":"Cufere","cards":"Cărți și deschideri","crystal":"Super Cristal","event":"Evenimente",
+const RESET_PARTS := {"raids":"Atacuri, jafuri și sate fictive","energy":"Energie","chests":"Cufere","cards":"Cărți și deschideri","crystal":"Super Cristal","event":"Evenimente",
 	"position":"Poziție și ture","levels":"Niveluri clădiri","wallet":"Solduri","clock":"Ceas simulat"}
 
 func reset_part(part: String, confirmed: bool) -> bool:
@@ -607,6 +730,14 @@ func reset_part(part: String, confirmed: bool) -> bool:
 			next.wallet = base.wallet.duplicate()
 		"clock":
 			next.debug_skew = 0
+		"raids":
+			next.villages = []
+			next.pending_action = {}
+			next.last_action = {}
+			next.raid_log = []
+			next.action_seq = 0
+			next.village_seq = 0
+			forced_heist = ""
 	op = "reset_" + part
 	return _commit(next)
 
