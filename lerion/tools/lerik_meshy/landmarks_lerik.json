@@ -1,0 +1,1577 @@
+{
+ "note": "Blender coordinates after normalisation: Z up, the character faces -Y, height 1.64. Bone positions follow the proportions of the reference sheet (same design as the procedural Lerik).",
+ "bones": {
+  "hips": {
+   "head": [
+    0,
+    0,
+    0.43
+   ],
+   "tail": [
+    0,
+    0,
+    0.55
+   ],
+   "parent": null,
+   "connect": false
+  },
+  "spine": {
+   "head": [
+    0,
+    0,
+    0.55
+   ],
+   "tail": [
+    0,
+    0,
+    0.64
+   ],
+   "parent": "hips",
+   "connect": true
+  },
+  "chest": {
+   "head": [
+    0,
+    0,
+    0.64
+   ],
+   "tail": [
+    0,
+    0,
+    0.76
+   ],
+   "parent": "spine",
+   "connect": true
+  },
+  "neck": {
+   "head": [
+    0,
+    0,
+    0.76
+   ],
+   "tail": [
+    0,
+    0,
+    0.83
+   ],
+   "parent": "chest",
+   "connect": true
+  },
+  "head": {
+   "head": [
+    0,
+    0,
+    0.83
+   ],
+   "tail": [
+    0,
+    0,
+    1.36
+   ],
+   "parent": "neck",
+   "connect": true
+  },
+  "ear_l": {
+   "head": [
+    -0.2,
+    0,
+    1.25
+   ],
+   "tail": [
+    -0.29,
+    0,
+    1.6
+   ],
+   "parent": "head",
+   "connect": false
+  },
+  "upper_arm_l": {
+   "head": [
+    -0.24,
+    0,
+    0.7
+   ],
+   "tail": [
+    -0.26,
+    -0.005,
+    0.55
+   ],
+   "parent": "chest",
+   "connect": false
+  },
+  "forearm_l": {
+   "head": [
+    -0.26,
+    -0.005,
+    0.55
+   ],
+   "tail": [
+    -0.27,
+    -0.01,
+    0.46
+   ],
+   "parent": "upper_arm_l",
+   "connect": true
+  },
+  "hand_l": {
+   "head": [
+    -0.27,
+    -0.01,
+    0.46
+   ],
+   "tail": [
+    -0.28,
+    -0.02,
+    0.36
+   ],
+   "parent": "forearm_l",
+   "connect": true
+  },
+  "thigh_l": {
+   "head": [
+    -0.115,
+    0,
+    0.43
+   ],
+   "tail": [
+    -0.115,
+    0,
+    0.25
+   ],
+   "parent": "hips",
+   "connect": false
+  },
+  "shin_l": {
+   "head": [
+    -0.115,
+    0,
+    0.25
+   ],
+   "tail": [
+    -0.115,
+    0,
+    0.08
+   ],
+   "parent": "thigh_l",
+   "connect": true
+  },
+  "foot_l": {
+   "head": [
+    -0.115,
+    0,
+    0.08
+   ],
+   "tail": [
+    -0.115,
+    -0.13,
+    0.03
+   ],
+   "parent": "shin_l",
+   "connect": true
+  },
+  "ear_r": {
+   "head": [
+    0.2,
+    0,
+    1.25
+   ],
+   "tail": [
+    0.29,
+    0,
+    1.6
+   ],
+   "parent": "head",
+   "connect": false
+  },
+  "upper_arm_r": {
+   "head": [
+    0.24,
+    0,
+    0.7
+   ],
+   "tail": [
+    0.26,
+    -0.005,
+    0.55
+   ],
+   "parent": "chest",
+   "connect": false
+  },
+  "forearm_r": {
+   "head": [
+    0.26,
+    -0.005,
+    0.55
+   ],
+   "tail": [
+    0.27,
+    -0.01,
+    0.46
+   ],
+   "parent": "upper_arm_r",
+   "connect": true
+  },
+  "hand_r": {
+   "head": [
+    0.27,
+    -0.01,
+    0.46
+   ],
+   "tail": [
+    0.28,
+    -0.02,
+    0.36
+   ],
+   "parent": "forearm_r",
+   "connect": true
+  },
+  "thigh_r": {
+   "head": [
+    0.115,
+    0,
+    0.43
+   ],
+   "tail": [
+    0.115,
+    0,
+    0.25
+   ],
+   "parent": "hips",
+   "connect": false
+  },
+  "shin_r": {
+   "head": [
+    0.115,
+    0,
+    0.25
+   ],
+   "tail": [
+    0.115,
+    0,
+    0.08
+   ],
+   "parent": "thigh_r",
+   "connect": true
+  },
+  "foot_r": {
+   "head": [
+    0.115,
+    0,
+    0.08
+   ],
+   "tail": [
+    0.115,
+    -0.13,
+    0.03
+   ],
+   "parent": "shin_r",
+   "connect": true
+  },
+  "tail_1": {
+   "head": [
+    0,
+    0.13,
+    0.43
+   ],
+   "tail": [
+    0,
+    0.3,
+    0.39
+   ],
+   "parent": "hips",
+   "connect": false
+  },
+  "tail_2": {
+   "head": [
+    0,
+    0.3,
+    0.39
+   ],
+   "tail": [
+    0,
+    0.46,
+    0.45
+   ],
+   "parent": "tail_1",
+   "connect": true
+  },
+  "tail_3": {
+   "head": [
+    0,
+    0.46,
+    0.45
+   ],
+   "tail": [
+    0,
+    0.53,
+    0.56
+   ],
+   "parent": "tail_2",
+   "connect": true
+  }
+ },
+ "clips": {
+  "Idle": {
+   "loop": true,
+   "keys": [
+    [
+     1,
+     {
+      "spine": [
+       2,
+       0,
+       0
+      ],
+      "head": [
+       0,
+       4,
+       0
+      ],
+      "ear_l": [
+       0,
+       0,
+       0
+      ],
+      "ear_r": [
+       0,
+       0,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       8
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     31,
+     {
+      "spine": [
+       -2,
+       0,
+       0
+      ],
+      "head": [
+       0,
+       -4,
+       2
+      ],
+      "ear_l": [
+       0,
+       0,
+       6
+      ],
+      "ear_r": [
+       0,
+       0,
+       -6
+      ],
+      "tail_1": [
+       0,
+       0,
+       -8
+      ],
+      "upper_arm_l": [
+       3,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       -3,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0.006
+      ]
+     }
+    ],
+    [
+     61,
+     {
+      "spine": [
+       2,
+       0,
+       0
+      ],
+      "head": [
+       0,
+       4,
+       0
+      ],
+      "ear_l": [
+       0,
+       0,
+       0
+      ],
+      "ear_r": [
+       0,
+       0,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       8
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   ]
+  },
+  "Walk": {
+   "loop": true,
+   "keys": [
+    [
+     1,
+     {
+      "thigh_l": [
+       25,
+       0,
+       0
+      ],
+      "thigh_r": [
+       -25,
+       0,
+       0
+      ],
+      "shin_l": [
+       -10.5,
+       0,
+       0
+      ],
+      "shin_r": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       -20,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       20,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -10,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -10,
+       0,
+       0
+      ],
+      "spine": [
+       3,
+       4,
+       0
+      ],
+      "head": [
+       -1.7999999999999998,
+       -4,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       10
+      ],
+      "tail_2": [
+       0,
+       0,
+       6
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     8,
+     {
+      "thigh_l": [
+       0,
+       0,
+       0
+      ],
+      "thigh_r": [
+       0,
+       0,
+       0
+      ],
+      "shin_l": [
+       0,
+       0,
+       0
+      ],
+      "shin_r": [
+       -35,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -10,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -10,
+       0,
+       0
+      ],
+      "spine": [
+       3,
+       0,
+       0
+      ],
+      "head": [
+       -1.7999999999999998,
+       0,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       0
+      ],
+      "tail_2": [
+       0,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0.02
+      ]
+     }
+    ],
+    [
+     16,
+     {
+      "thigh_l": [
+       -25,
+       0,
+       0
+      ],
+      "thigh_r": [
+       25,
+       0,
+       0
+      ],
+      "shin_l": [
+       0,
+       0,
+       0
+      ],
+      "shin_r": [
+       -10.5,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       20,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       -20,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -10,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -10,
+       0,
+       0
+      ],
+      "spine": [
+       3,
+       -4,
+       0
+      ],
+      "head": [
+       -1.7999999999999998,
+       4,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       -10
+      ],
+      "tail_2": [
+       0,
+       0,
+       -6
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     23,
+     {
+      "thigh_l": [
+       0,
+       0,
+       0
+      ],
+      "thigh_r": [
+       0,
+       0,
+       0
+      ],
+      "shin_l": [
+       -35,
+       0,
+       0
+      ],
+      "shin_r": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -10,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -10,
+       0,
+       0
+      ],
+      "spine": [
+       3,
+       0,
+       0
+      ],
+      "head": [
+       -1.7999999999999998,
+       0,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       0
+      ],
+      "tail_2": [
+       0,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0.02
+      ]
+     }
+    ],
+    [
+     31,
+     {
+      "thigh_l": [
+       25,
+       0,
+       0
+      ],
+      "thigh_r": [
+       -25,
+       0,
+       0
+      ],
+      "shin_l": [
+       -10.5,
+       0,
+       0
+      ],
+      "shin_r": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       -20,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       20,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -10,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -10,
+       0,
+       0
+      ],
+      "spine": [
+       3,
+       4,
+       0
+      ],
+      "head": [
+       -1.7999999999999998,
+       -4,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       10
+      ],
+      "tail_2": [
+       0,
+       0,
+       6
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   ]
+  },
+  "Run": {
+   "loop": true,
+   "keys": [
+    [
+     1,
+     {
+      "thigh_l": [
+       42,
+       0,
+       0
+      ],
+      "thigh_r": [
+       -42,
+       0,
+       0
+      ],
+      "shin_l": [
+       -21.0,
+       0,
+       0
+      ],
+      "shin_r": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       -45,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       45,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -55,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -55,
+       0,
+       0
+      ],
+      "spine": [
+       12,
+       4,
+       0
+      ],
+      "head": [
+       -7.199999999999999,
+       -4,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       10
+      ],
+      "tail_2": [
+       0,
+       0,
+       6
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     5,
+     {
+      "thigh_l": [
+       0,
+       0,
+       0
+      ],
+      "thigh_r": [
+       0,
+       0,
+       0
+      ],
+      "shin_l": [
+       0,
+       0,
+       0
+      ],
+      "shin_r": [
+       -70,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -55,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -55,
+       0,
+       0
+      ],
+      "spine": [
+       12,
+       0,
+       0
+      ],
+      "head": [
+       -7.199999999999999,
+       0,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       0
+      ],
+      "tail_2": [
+       0,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0.04
+      ]
+     }
+    ],
+    [
+     10,
+     {
+      "thigh_l": [
+       -42,
+       0,
+       0
+      ],
+      "thigh_r": [
+       42,
+       0,
+       0
+      ],
+      "shin_l": [
+       0,
+       0,
+       0
+      ],
+      "shin_r": [
+       -21.0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       45,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       -45,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -55,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -55,
+       0,
+       0
+      ],
+      "spine": [
+       12,
+       -4,
+       0
+      ],
+      "head": [
+       -7.199999999999999,
+       4,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       -10
+      ],
+      "tail_2": [
+       0,
+       0,
+       -6
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     14,
+     {
+      "thigh_l": [
+       0,
+       0,
+       0
+      ],
+      "thigh_r": [
+       0,
+       0,
+       0
+      ],
+      "shin_l": [
+       -70,
+       0,
+       0
+      ],
+      "shin_r": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -55,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -55,
+       0,
+       0
+      ],
+      "spine": [
+       12,
+       0,
+       0
+      ],
+      "head": [
+       -7.199999999999999,
+       0,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       0
+      ],
+      "tail_2": [
+       0,
+       0,
+       0
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0.04
+      ]
+     }
+    ],
+    [
+     19,
+     {
+      "thigh_l": [
+       42,
+       0,
+       0
+      ],
+      "thigh_r": [
+       -42,
+       0,
+       0
+      ],
+      "shin_l": [
+       -21.0,
+       0,
+       0
+      ],
+      "shin_r": [
+       0,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       -45,
+       0,
+       0
+      ],
+      "upper_arm_r": [
+       45,
+       0,
+       0
+      ],
+      "forearm_l": [
+       -55,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -55,
+       0,
+       0
+      ],
+      "spine": [
+       12,
+       4,
+       0
+      ],
+      "head": [
+       -7.199999999999999,
+       -4,
+       0
+      ],
+      "tail_1": [
+       0,
+       0,
+       10
+      ],
+      "tail_2": [
+       0,
+       0,
+       6
+      ],
+      "hips_loc": [
+       0,
+       0,
+       0
+      ]
+     }
+    ]
+   ]
+  },
+  "Celebrate": {
+   "loop": false,
+   "keys": [
+    [
+     1,
+     {}
+    ],
+    [
+     8,
+     {
+      "hips_loc": [
+       0,
+       0,
+       -0.04
+      ],
+      "thigh_l": [
+       25,
+       0,
+       0
+      ],
+      "thigh_r": [
+       25,
+       0,
+       0
+      ],
+      "shin_l": [
+       -45,
+       0,
+       0
+      ],
+      "shin_r": [
+       -45,
+       0,
+       0
+      ],
+      "spine": [
+       10,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     16,
+     {
+      "hips_loc": [
+       0,
+       0,
+       0.2
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       -150
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       150
+      ],
+      "head": [
+       -15,
+       0,
+       0
+      ],
+      "thigh_l": [
+       -10,
+       0,
+       0
+      ],
+      "thigh_r": [
+       -10,
+       0,
+       0
+      ],
+      "tail_1": [
+       20,
+       0,
+       15
+      ],
+      "ear_l": [
+       0,
+       0,
+       -10
+      ],
+      "ear_r": [
+       0,
+       0,
+       10
+      ]
+     }
+    ],
+    [
+     24,
+     {
+      "hips_loc": [
+       0,
+       0,
+       0.22
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       -160
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       160
+      ],
+      "head": [
+       -18,
+       0,
+       0
+      ],
+      "tail_1": [
+       20,
+       0,
+       -15
+      ]
+     }
+    ],
+    [
+     32,
+     {
+      "hips_loc": [
+       0,
+       0,
+       -0.03
+      ],
+      "thigh_l": [
+       20,
+       0,
+       0
+      ],
+      "thigh_r": [
+       20,
+       0,
+       0
+      ],
+      "shin_l": [
+       -35,
+       0,
+       0
+      ],
+      "shin_r": [
+       -35,
+       0,
+       0
+      ],
+      "upper_arm_l": [
+       0,
+       0,
+       -120
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       120
+      ],
+      "tail_1": [
+       0,
+       0,
+       15
+      ]
+     }
+    ],
+    [
+     40,
+     {
+      "upper_arm_l": [
+       0,
+       0,
+       -140
+      ],
+      "upper_arm_r": [
+       0,
+       0,
+       140
+      ],
+      "head": [
+       -8,
+       0,
+       6
+      ],
+      "tail_1": [
+       0,
+       0,
+       -15
+      ]
+     }
+    ],
+    [
+     55,
+     {}
+    ]
+   ]
+  },
+  "Surprise": {
+   "loop": false,
+   "keys": [
+    [
+     1,
+     {}
+    ],
+    [
+     5,
+     {
+      "hips_loc": [
+       0,
+       0.05,
+       0.07
+      ],
+      "upper_arm_l": [
+       -30,
+       0,
+       -70
+      ],
+      "upper_arm_r": [
+       -30,
+       0,
+       70
+      ],
+      "forearm_l": [
+       -40,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -40,
+       0,
+       0
+      ],
+      "head": [
+       -20,
+       0,
+       0
+      ],
+      "spine": [
+       -8,
+       0,
+       0
+      ],
+      "ear_l": [
+       -15,
+       0,
+       0
+      ],
+      "ear_r": [
+       -15,
+       0,
+       0
+      ],
+      "tail_1": [
+       35,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     16,
+     {
+      "hips_loc": [
+       0,
+       0.06,
+       0
+      ],
+      "upper_arm_l": [
+       -30,
+       0,
+       -65
+      ],
+      "upper_arm_r": [
+       -30,
+       0,
+       65
+      ],
+      "forearm_l": [
+       -40,
+       0,
+       0
+      ],
+      "forearm_r": [
+       -40,
+       0,
+       0
+      ],
+      "head": [
+       -15,
+       0,
+       0
+      ],
+      "spine": [
+       -6,
+       0,
+       0
+      ],
+      "ear_l": [
+       -15,
+       0,
+       0
+      ],
+      "ear_r": [
+       -15,
+       0,
+       0
+      ],
+      "tail_1": [
+       30,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     30,
+     {
+      "hips_loc": [
+       0,
+       0.02,
+       0
+      ],
+      "head": [
+       -4,
+       0,
+       0
+      ]
+     }
+    ],
+    [
+     40,
+     {}
+    ]
+   ]
+  }
+ },
+ "part_bones": {
+  "Trunchi": [
+   "hips",
+   "spine",
+   "chest"
+  ],
+  "CapatEsarfa": [
+   "chest"
+  ],
+  "Cap": [
+   "head"
+  ],
+  "Ochi": [
+   "head"
+  ],
+  "Pupile": [
+   "head"
+  ],
+  "PleoapaStanga": [
+   "head"
+  ],
+  "PleoapaDreapta": [
+   "head"
+  ],
+  "SprancenaStanga": [
+   "head"
+  ],
+  "SprancenaDreapta": [
+   "head"
+  ],
+  "GuraDeschisa": [
+   "head"
+  ],
+  "Ochelari": [
+   "head"
+  ],
+  "CureaOchelari": [
+   "head"
+  ],
+  "UrecheStanga": [
+   "ear_l"
+  ],
+  "UrecheDreapta": [
+   "ear_r"
+  ],
+  "Coada": [
+   "tail_1",
+   "tail_2",
+   "tail_3"
+  ],
+  "PiciorStang": [
+   "thigh_l",
+   "shin_l",
+   "foot_l"
+  ],
+  "PiciorDrept": [
+   "thigh_r",
+   "shin_r",
+   "foot_r"
+  ],
+  "BratStang": [
+   "upper_arm_l"
+  ],
+  "BratDrept": [
+   "upper_arm_r"
+  ],
+  "ManaStanga": [
+   "forearm_l",
+   "hand_l"
+  ],
+  "ManaDreapta": [
+   "forearm_r",
+   "hand_r"
+  ]
+ },
+ "part_bones_note": "Only for models made of separate parts (the rig test on the procedural Lerik). A single-mesh model (Meshy) uses automatic weights."
+}
