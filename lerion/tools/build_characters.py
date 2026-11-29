@@ -110,8 +110,7 @@ def band(m, cy, rx, rz, height, color, cz=0.0, seg=22, out=.0):
     rings = []
     for k, (y, grow) in enumerate([(cy, out), (cy + height, out), (cy + height, out - .018), (cy, out - .018)]):
         rings.append([((rx + grow)*math.sin(2*math.pi*j/seg), y, cz + (rz + grow)*math.cos(2*math.pi*j/seg)) for j in range(seg)])
-    # The inner wall lies inside the head and is never seen, so it is not built.
-    for a, b in [(0, 1), (1, 2), (3, 0)]:
+    for a, b in [(0, 1), (1, 2), (2, 3), (3, 0)]:
         for j in range(seg):
             k = (j + 1) % seg
             quad = [rings[a][j], rings[a][k], rings[b][k], rings[b][j]]
@@ -145,13 +144,9 @@ def lerik():
     a gold buckle, brown gloves and boots, a striped tail curling up, and an optional lantern.
     Model space: feet at y = 0, facing +Z, about 1.62 tall before the board's 1.2 scale."""
     art.rng = random.Random(9101)
-    # Polish 4.7.1A: the static bandana ring is part of the torso and the smile line part of the head
-    # (two draw calls fewer); only parts that move on their own are separate nodes.
-    names = ['Trunchi', 'CapatEsarfa', 'Cap', 'Ochi', 'Pupile', 'Pleoape', 'SprancenaStanga', 'SprancenaDreapta', 'GuraDeschisa',
+    names = ['Trunchi', 'Esarfa', 'CapatEsarfa', 'Cap', 'Ochi', 'Pupile', 'Pleoape', 'SprancenaStanga', 'SprancenaDreapta', 'Gura', 'GuraDeschisa',
              'Ochelari', 'CureaOchelari', 'UrecheStanga', 'UrecheDreapta', 'Coada', 'PiciorStang', 'PiciorDrept', 'BratStang', 'BratDrept', 'ManaStanga', 'ManaDreapta', 'Felinar']
     parts = {name: Mesh() for name in names}
-    parts['Esarfa'] = parts['Trunchi']
-    parts['Gura'] = parts['Cap']
     FUR, FUR_D, CREAM, SPOT, DARK = 'f08a2a', 'd9741e', 'fbe9d2', '8a4a22', '4a2a1c'
     PINK, SHIRT, VEST, VEST_D = 'f2b2a8', 'f1dcc0', '7a4a2a', '5c3620'
     RED, RED_D, BLUE, BLUE_D, GOLD = 'd8332a', 'b02620', '3d679a', '2f527c', 'f1b52c'
@@ -203,15 +198,13 @@ def lerik():
     # The round short sleeve sits on the torso around the shoulder joint, so it fits every pose.
     for side, name, hand in [(-1, 'BratStang', 'ManaStanga'), (1, 'BratDrept', 'ManaDreapta')]:
         sx = side*.25
-        ellipsoid(body, (sx, .66, 0), (.088, .078, .088), solid(SHIRT), 10, 5)            # sleeve
-        # Polish: arms 3.5 cm longer (the gloves reach below the belt, as in the reference sheet).
-        dy = -.035
-        tube(parts[name], [(sx, .66, 0), (sx + side*.02, .53 + dy, .006)], [.062, .06], [FUR], 9)
+        ellipsoid(body, (sx, .66, 0), (.088, .078, .088), solid(SHIRT), 12, 6)            # sleeve
+        tube(parts[name], [(sx, .66, 0), (sx + side*.02, .53, .006)], [.062, .06], [FUR], 9)
         mano = parts[hand]
-        tube(mano, [(sx + side*.018, .545 + dy, .006), (sx + side*.035, .48 + dy, .01)], [.06, .058], [FUR], 9)
-        tube(mano, [(sx + side*.035, .495 + dy, .01), (sx + side*.038, .455 + dy, .012)], [.072, .075], [BOOT_D], 9)  # cuff
-        ellipsoid(mano, (sx + side*.042, .405 + dy, .022), (.082, .076, .08), solid(GLOVE), 12, 6)          # glove
-        ellipsoid(mano, (sx + side*.0, .43 + dy, .075), (.03, .034, .03), solid(GLOVE), 8, 4)             # thumb
+        tube(mano, [(sx + side*.018, .545, .006), (sx + side*.035, .48, .01)], [.06, .058], [FUR], 9)
+        tube(mano, [(sx + side*.035, .495, .01), (sx + side*.038, .455, .012)], [.072, .075], [BOOT_D], 9)  # cuff
+        ellipsoid(mano, (sx + side*.042, .405, .022), (.082, .076, .08), solid(GLOVE), 12, 6)          # glove
+        ellipsoid(mano, (sx + side*.0, .43, .075), (.03, .034, .03), solid(GLOVE), 8, 4)             # thumb
     # ---- Head ---------------------------------------------------------------------------------
     head = parts['Cap']
     HC = (0, 1.06, 0)
@@ -232,7 +225,7 @@ def lerik():
         k = 1 + .1*max(0, y) + .14*max(0, -y)*(1 - abs(z))
         return x*k, y*(.97 if y > 0 else 1), z*(1.04 if z > 0 else .9)
     HR = (.32, .27, .285)
-    ellipsoid(head, HC, HR, head_paint, 20, 12, deform=head_shape)
+    ellipsoid(head, HC, HR, head_paint, 22, 14, deform=head_shape)
     def on_head(d):
         """Surface point and normal of the head for a direction d (same deform as the mesh)."""
         l = math.sqrt(sum(q*q for q in d))
@@ -249,36 +242,31 @@ def lerik():
         pt, nn = on_head((dx, dy, .17))
         decal(head, pt, nn, w, .026, SPOT, 6, .004, 0.0)
     # muzzle (cream), chin, nose and the little forehead marks
-    MUZZLE = 'fff7ec'
-    ellipsoid(head, (0, .952, .215), (.13, .088, .105), solid(MUZZLE), 12, 6)
-    ellipsoid(head, (0, .9, .18), (.08, .05, .07), solid(MUZZLE), 10, 5)
+    ellipsoid(head, (0, .95, .2), (.135, .085, .11), solid(CREAM), 12, 6)
+    ellipsoid(head, (0, .9, .17), (.08, .05, .07), solid(CREAM), 10, 5)
     ellipsoid(head, (0, .995, .305), (.042, .028, .026), solid(PINK), 10, 5)         # nose
     ellipsoid(head, (0, 1.004, .318), (.018, .008, .01), solid('ffd9d2'), 6, 3)       # nose shine
-    # lynx sideburns: layered cream tufts that hang down and out from the jaw (the lynx's "beard"),
-    # one orange tuft behind them, and a dark cheek line; they widen the jaw in every view.
+    # cheek ruffs: cream tufts that make the lynx silhouette wider at the jaw
     for side in (-1, 1):
-        for k, (y0, z0, ln, drop, color) in enumerate([(.99, -.02, .11, .07, FUR), (.95, .06, .15, .1, CREAM),
-                                                      (.89, .07, .14, .13, CREAM), (.84, .05, .1, .12, CREAM)]):
-            x0 = side*.27
-            tip = (x0 + side*ln, y0 - drop)
-            outline = [(x0, y0 + .045), (x0, y0 - .05), tip] if side > 0 else [(x0, y0 - .05), (x0, y0 + .045), tip]
-            slab(head, outline, z0 + .045, .09, color)
-        pt, nn = on_head((side*.29, -.02, .17))
-        decal(head, pt, nn, .045, .011, SPOT, 6, .004, side*.35)
+        for k, (dy, dz, ln) in enumerate([(.0, .05, .13), (-.06, .02, .11), (.06, .03, .09)]):
+            y0, z0 = .93 + dy, dz
+            x0 = side*.29
+            tip = (x0 + side*ln, y0 - .03, z0 - .01)
+            slab(head, [(x0, y0 + .05), (x0, y0 - .05), (tip[0], tip[1])] if side > 0 else
+                       [(x0, y0 - .05), (x0, y0 + .05), (tip[0], tip[1])], z0 + .04, .08, CREAM if k != 2 else FUR)
     # ---- Eyes: white, iris, pupil, shine; lids and brows for expressions ------------------------
     for side in (-1, 1):
         ex = side*.125
         ey = 1.055
-        ellipsoid(parts['Ochi'], (ex, ey, .238), (.092, .104, .078), solid('ffffff'), 12, 7)
-        ellipsoid(parts['Ochi'], (ex, ey, .232), (.099, .111, .074), solid(DARK), 12, 6)          # thin outline
-        ellipsoid(parts['Pupile'], (ex + side*.004, ey - .004, .3), (.06, .07, .02), solid('8a5328'), 12, 5)
-        ellipsoid(parts['Pupile'], (ex + side*.004, ey - .004, .313), (.034, .042, .012), solid('140c08'), 8, 4)
+        ellipsoid(parts['Ochi'], (ex, ey, .238), (.092, .104, .078), solid('ffffff'), 14, 8)
+        ellipsoid(parts['Pupile'], (ex + side*.004, ey - .004, .3), (.06, .07, .02), solid('8a5328'), 14, 6)
+        ellipsoid(parts['Pupile'], (ex + side*.004, ey - .004, .313), (.034, .042, .012), solid('140c08'), 10, 5)
         ellipsoid(parts['Pupile'], (ex - .02, ey + .028, .322), (.017, .019, .006), solid('ffffff'), 6, 3)
         ellipsoid(parts['Pupile'], (ex + .022, ey - .03, .32), (.009, .009, .004), solid('ffffff'), 5, 3)
         # upper lid: fur-coloured shell with a dark lash rim; the rig scales it down from the brow
-        ellipsoid(parts['Pleoape'], (ex, ey, .238), (.108, .12, .102), lambda p, n: DARK if p[1] < ey - .075 else FUR, 12, 7)
+        ellipsoid(parts['Pleoape'], (ex, ey, .246), (.099, .111, .1), lambda p, n: DARK if p[1] < ey - .07 else FUR, 14, 8)
         # brows: short dark arcs above the eyes
-        box(parts['SprancenaStanga' if side < 0 else 'SprancenaDreapta'], ex + side*.008, 1.168, .266, .1, .028, .034, DARK, yaw=0, bevel=.011)
+        box(parts['SprancenaStanga' if side < 0 else 'SprancenaDreapta'], ex + side*.008, 1.176, .262, .095, .024, .03, DARK, yaw=0, bevel=.011)
     # ---- Mouth: smile line (closed) and the open mouth with tongue --------------------------------
     smile = parts['Gura']
     pts = [(-.075, .93), (-.04, .905), (0, .925), (.04, .905), (.075, .93)]
@@ -298,16 +286,16 @@ def lerik():
     box(opened, -.018, .918, .292, .018, .02, .01, 'ffffff', bevel=.004)                # little tooth
     # ---- Aviator goggles resting on the forehead -------------------------------------------------
     gog = parts['Ochelari']
-    band(parts['CureaOchelari'], 1.255, .272, .232, .056, '6b3f22', cz=-.012, seg=18, out=.012)              # strap
+    band(parts['CureaOchelari'], 1.205, .292, .25, .058, '6b3f22', cz=-.012, seg=24, out=.012)              # strap
     for side in (-1, 1):
         gx = side*.115
         n = (0, .5, .866)
         # brown leather cup, grey rim, blue lens with a shine (tilted up, resting on the forehead)
-        tube(gog, [(gx, 1.29, .175), (gx, 1.314, .221)], [.078, .08], ['6b3f22'], 12)
-        tube(gog, [(gx, 1.312, .217), (gx, 1.322, .233)], [.082, .075], [METAL], 12)
-        disc(gog, (gx, 1.323, .234), .063, LENS, n, 12)
-        disc(gog, (gx - .02, 1.339, .232), .018, 'dff6ff', n, 6, .012)
-    box(gog, 0, 1.302, .225, .05, .025, .03, METAL, bevel=.008)                           # bridge
+        tube(gog, [(gx, 1.238, .2), (gx, 1.262, .246)], [.078, .08], ['6b3f22'], 12)
+        tube(gog, [(gx, 1.26, .242), (gx, 1.27, .258)], [.082, .075], [METAL], 12)
+        disc(gog, (gx, 1.271, .259), .063, LENS, n, 12)
+        disc(gog, (gx - .02, 1.287, .257), .018, 'dff6ff', n, 6, .012)
+    box(gog, 0, 1.25, .25, .05, .025, .03, METAL, bevel=.008)                           # bridge
     # ---- Ears: tall triangles, cream-pink inside, dark tips and tufts ----------------------------
     for side, name in [(-1, 'UrecheStanga'), (1, 'UrecheDreapta')]:
         ear = parts[name]
@@ -320,13 +308,13 @@ def lerik():
         lx, rx_ = bx - .13 + (top[0] - (bx - .13))*(1 - t), bx + .13 + (top[0] - (bx + .13))*(1 - t)
         ty = 1.24 + (1.58 - 1.24)*(1 - t)
         slab(ear, [(lx - .006, ty), (rx_ + .006, ty), (top[0], top[1] + .006)], .033, .091, DARK)
-        slab(ear, [(top[0] - .032, 1.54), (top[0] + .032, 1.54), (top[0] + side*.015, 1.655)], .006, .045, DARK)   # tuft
+        slab(ear, [(top[0] - .02, 1.55), (top[0] + .02, 1.55), (top[0] + side*.012, 1.66)], .002, .03, DARK)   # tuft
     # ---- Tail: curls up behind, orange with brown stripes and a dark tip --------------------------
     path = [(0, .33, -.14), (.01, .29, -.25), (.03, .3, -.35), (.06, .36, -.42), (.08, .44, -.46), (.09, .52, -.46), (.09, .58, -.43)]
     tube(parts['Coada'], path, [.06, .07, .072, .068, .062, .054, .04], [FUR, SPOT, FUR, SPOT, FUR, DARK], 10)
     # ---- Optional lantern (hidden in normal play), hangs from the right glove ----------------------
     lamp = parts['Felinar']
-    lx, ly, lz = .3, .265, .06
+    lx, ly, lz = .3, .3, .06
     box(lamp, lx, ly - .02, lz, .1, .02, .1, '3b3b40', bevel=.006)
     box(lamp, lx, ly, lz, .08, .1, .08, 'ffd35a', bevel=.01)
     for dx in (-.042, .042):
@@ -335,7 +323,7 @@ def lerik():
     box(lamp, lx, ly + .1, lz, .1, .025, .1, '3b3b40', bevel=.006)
     ellipsoid(lamp, (lx, ly + .14, lz), (.03, .018, .006), solid('3b3b40'), 8, 4)
     tube(lamp, [(lx, ly + .15, lz), (lx + .01, ly + .1 + .07, lz)], [.006, .006], ['3b3b40'], 5)
-    art.write_glb('lerik', {name: parts[name] for name in names})
+    art.write_glb('lerik', parts)
 
 
 def pongo():

@@ -49,6 +49,3 @@ Atacurile lui Pufi și jafurile lui Pongo pe sate FICTIVE locale: acțiune salva
 
 ## Etapa 4.7.1A
 Lerik reconstruit după fișa de referință (fără rucsac): cap nou, ochi cu pleoape, sprâncene și gură expresive, ochelari de aviator, eșarfă, vestă, mănuși, cizme, coadă cu dungi, felinar opțional; rig recalibrat și animații refăcute (`adjust_scarf` în loc de `hitch_pack`). Scena de inspecție: `scenes/lerik_showcase.tscn` (F6). Detalii: [ETAPA_4_7_1A_LERIK_REDESIGN.md](ETAPA_4_7_1A_LERIK_REDESIGN.md).
-
-### Finisaj Lerik
-Smocuri de râs, ochi conturați, sprâncene lizibile, ochelari pe creștet, brațe proporționate, animații fără întinderi exagerate; 5.838 de triunghiuri și 21 de piese. Detalii: [LERIK_POLISH_4_7_1A.md](LERIK_POLISH_4_7_1A.md).

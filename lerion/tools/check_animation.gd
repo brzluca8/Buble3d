@@ -50,9 +50,8 @@ func models_and_clips() -> void:
 	for part in lerik.get_children():
 		names.append(str(part.name))
 	# Etapa 4.7.1A: Lerik was rebuilt without the backpack; the face, hands and lantern are new parts.
-	# Polish: the static bandana ring and the smile line are merged into Trunchi / Cap (draw calls).
-	for name in ["Trunchi","Cap","Ochi","Ochelari","UrecheStanga","UrecheDreapta","Coada","CapatEsarfa","PiciorStang","PiciorDrept","BratStang","BratDrept",
-			"Pupile","Pleoape","SprancenaStanga","SprancenaDreapta","GuraDeschisa","CureaOchelari","ManaStanga","ManaDreapta","Felinar"]:
+	for name in ["Trunchi","Cap","Ochi","Ochelari","UrecheStanga","UrecheDreapta","Coada","Esarfa","CapatEsarfa","PiciorStang","PiciorDrept","BratStang","BratDrept",
+			"Pupile","Pleoape","SprancenaStanga","SprancenaDreapta","Gura","GuraDeschisa","CureaOchelari","ManaStanga","ManaDreapta","Felinar"]:
 		check(name in names,"Lerik are piesa " + name)
 	check(not "Rucsac" in names,"Lerik nu mai are rucsac")
 	lerik.set_script(load("res://scripts/board/lerik_pose.gd"))

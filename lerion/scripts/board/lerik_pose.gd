@@ -18,18 +18,18 @@ extends "res://scripts/board/part_rig.gd"
 ##   tail_pitch, tail_yaw, scarf                             tail and bandana point (secondary motion)
 ##   lantern (0/1)                                           optional lantern in the right glove
 const NECK := Vector3(0,0.78,0)
-const ELBOW_DROP := 0.165
+const ELBOW_DROP := 0.13
 const REACH := 0.36
 const SHOULDER := Vector3(0.25,0.66,0.0)
 const HIP := Vector3(0.115,0.34,0)
 const EAR := Vector3(0.19,1.25,-0.01)
 const EYES := Vector3(0,1.055,0.3)
 const LID_TOP := Vector3(0,1.165,0.25)
-const BROW := Vector3(0.133,1.182,0.266)
+const BROW := Vector3(0.133,1.188,0.262)
 const MOUTH := Vector3(0,0.93,0.29)
-const LENS := Vector3(0,1.322,0.234)
-const GOGGLES_DOWN := Vector3(0,-0.267,0.136)
-const STRAP_DOWN := Vector3(0,-0.2,0.0)
+const LENS := Vector3(0,1.27,0.259)
+const GOGGLES_DOWN := Vector3(0,-0.215,0.111)
+const STRAP_DOWN := Vector3(0,-0.15,0.0)
 const TAIL := Vector3(0,0.33,-0.14)
 const SCARF := Vector3(0,0.74,0.2)
 ## Resting upper lid (0 = eyes fully open).
@@ -95,8 +95,8 @@ func apply(pose: Dictionary) -> void:
 		lantern.visible = v(pose,"lantern") > 0.5
 		if lantern.visible:
 			# Hangs from the right glove and keeps hanging straight down while the arm swings.
-			var hand: Transform3D = arms[1]*Transform3D(Basis.IDENTITY,Vector3(0.3,0.355,0.06))
-			lantern.transform = Transform3D(Basis.IDENTITY,hand.origin - Vector3(0.3,0.355,0.06))
+			var hand: Transform3D = arms[1]*Transform3D(Basis.IDENTITY,Vector3(0.3,0.39,0.06))
+			lantern.transform = Transform3D(Basis.IDENTITY,hand.origin - Vector3(0.3,0.39,0.06))
 
 
 ## Compatibility with the Etapa 2 API (stride, crouch, cheer, glance), used by older tests and tools.
