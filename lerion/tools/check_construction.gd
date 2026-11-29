@@ -288,7 +288,8 @@ func refinements() -> void:
 			map.pawn.position = start + Vector3(0,0,1.5*smoothstep(0.0,0.3,t))
 			animator._process(1.0/rate)
 			t += 1.0/rate
-		ends.append(float(animator.spring.pack_pitch.x))
+		# Etapa 4.7.1A: the backpack spring is gone; the tail carries the same forward push.
+		ends.append(float(animator.spring.tail_pitch.x))
 		map.pawn.position = start
 	check(absf(ends[0] - ends[1]) < 0.03,"Mișcare secundară independentă de FPS (%.3f / %.3f)" % ends)
 	animator.settle()

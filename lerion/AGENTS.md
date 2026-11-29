@@ -1,6 +1,6 @@
 # AGENTS.md — Lerion: Regatul Trăsniților (reguli active)
 
-Actualizat la Etapa 4.7. Versiunea anterioară, cu reguli V3 depășite, este în [`docs/istoric/AGENTS_V3_ISTORIC.md`](docs/istoric/AGENTS_V3_ISTORIC.md); indexul documentelor istorice este în [`docs/istoric/README.md`](docs/istoric/README.md).
+Actualizat la Etapa 4.7.1A. Versiunea anterioară, cu reguli V3 depășite, este în [`docs/istoric/AGENTS_V3_ISTORIC.md`](docs/istoric/AGENTS_V3_ISTORIC.md); indexul documentelor istorice este în [`docs/istoric/README.md`](docs/istoric/README.md).
 
 ## Prioritate
 0. Instrucțiunile actuale ale utilizatorului și regulile de siguranță ale mediului.
@@ -25,7 +25,7 @@ Actualizat la Etapa 4.7. Versiunea anterioară, cu reguli V3 depășite, este î
 - Prezentare: Etapa 4.0 (polish) și Etapa 4.2 (animație, cameră, VFX, audio; vezi `docs/ETAPA_4_2_PREMIUM.md` și `docs/ETAPA_4_3.md`) — **numai vizual**, fără efect asupra stării. Lerik, Pongo și Pufi sunt rig-uri din piese rigide (fără schelet); numele pieselor din GLB sunt contract pentru animație.
 
 ## Principii ferme
-- Personaje originale: **Lerik** (râs aventurier cu ochelari, eșarfă, rucsac), **Pongo** (constructor verde, cască galbenă; niciodată „Bubu”), **Pufi** (dragon mic mov/roz). Nu copia artă, UI sau branding din alte jocuri.
+- Personaje originale: **Lerik** (râs aventurier cu ochelari de aviator, eșarfă roșie, vestă maro, pantaloni scurți albaștri, **fără rucsac** — Etapa 4.7.1A, `docs/ETAPA_4_7_1A_LERIK_REDESIGN.md`; felinar opțional, ascuns în joc), **Pongo** (constructor verde, cască galbenă; niciodată „Bubu”), **Pufi** (dragon mic mov/roz). Nu copia artă, UI sau branding din alte jocuri.
 - Nu modifica economia, probabilitățile, rezultatul zarurilor sau recompensele prin prezentare. Animațiile primesc chitanțe deja salvate și nu acordă nimic.
 - O singură tranzacție per acțiune (aruncare, rotire, deschidere, revendicare, atac/jaf). Dublu tap, Grăbește, închiderea aplicației și repornirea nu pot dubla sau pierde recompense.
 - Nu șterge progres salvat; schimbările de schemă se fac prin migrare versionată, testată.

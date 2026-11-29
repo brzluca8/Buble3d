@@ -49,14 +49,19 @@ func models_and_clips() -> void:
 	var names := []
 	for part in lerik.get_children():
 		names.append(str(part.name))
-	for name in ["Trunchi","Cap","Ochi","Ochelari","UrecheStanga","UrecheDreapta","Rucsac","Coada","Esarfa","CapatEsarfa","PiciorStang","PiciorDrept","BratStang","BratDrept"]:
+	# Etapa 4.7.1A: Lerik was rebuilt without the backpack; the face, hands and lantern are new parts.
+	for name in ["Trunchi","Cap","Ochi","Ochelari","UrecheStanga","UrecheDreapta","Coada","Esarfa","CapatEsarfa","PiciorStang","PiciorDrept","BratStang","BratDrept",
+			"Pupile","Pleoape","SprancenaStanga","SprancenaDreapta","Gura","GuraDeschisa","CureaOchelari","ManaStanga","ManaDreapta","Felinar"]:
 		check(name in names,"Lerik are piesa " + name)
+	check(not "Rucsac" in names,"Lerik nu mai are rucsac")
 	lerik.set_script(load("res://scripts/board/lerik_pose.gd"))
 	root.add_child(lerik)
 	var before := {}
-	for name in ["UrecheStanga","Ochi","Ochelari","Rucsac","Coada","CapatEsarfa"]:
+	# Compared with the rig's neutral pose (a closed lid / open mouth equals the raw GLB geometry).
+	lerik.apply({})
+	for name in ["UrecheStanga","Pleoape","Ochelari","Coada","CapatEsarfa","GuraDeschisa","SprancenaStanga","Pupile"]:
 		before[name] = lerik.part(name).transform
-	lerik.apply({"ear_l": 0.4, "blink": 1.0, "goggles": 1.0, "pack_pitch": 0.3, "tail_pitch": 0.4, "scarf": 0.5})
+	lerik.apply({"ear_l": 0.4, "blink": 1.0, "goggles": 1.0, "tail_pitch": 0.4, "scarf": 0.5, "mouth_open": 1.0, "brow_l": 1.0, "look_x": 1.0})
 	for name: String in before:
 		check(not lerik.part(name).transform.is_equal_approx(before[name]),"Piesa se mișcă: " + name)
 	lerik.apply({})
