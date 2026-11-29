@@ -9,6 +9,10 @@ const CrystalGlow := preload("res://scripts/board/crystal_glow.gd")
 const Polish := preload("res://scripts/board/polish.gd")
 const LerikAnimator := preload("res://scripts/board/lerik_animator.gd")
 const LerikModel := preload("res://scripts/characters/lerik_model.gd")
+const PufiScene := preload("res://scenes/characters/pufi.tscn")
+const PufiFlight := preload("res://scripts/characters/pufi_flight_controller.gd")
+## Etapa 4.7.2: Pufi's size on the board (the model is 1.7 m; the castle is 8.7 m tall).
+const PUFI_SCALE := 1.1
 const EnvironmentLife := preload("res://scripts/board/environment_life.gd")
 const Cameo := preload("res://scripts/board/cameo.gd")
 var life: EnvironmentLife
@@ -69,6 +73,8 @@ var visual_tile := 0
 var walked_steps := 0
 var idle_age := 0.0
 var rare_joy := false
+## Etapa 4.7.2: the ambient Pufi flying round the castle (presentation only).
+var pufi_flight: PufiFlight
 
 
 func _open_game() -> RefCounted:
@@ -121,6 +127,7 @@ func _connect_mode() -> void:
 	add_child(life)
 	life.setup(village,$Ambient,$Castel,$Fantana,[$Vegetatie,$Gradina])
 	life.configure(hud.prefs.quality,hud.prefs.reduced)
+	_add_ambient_pufi()
 	cameo_rng.randomize()
 	camera.occluders = _building_bounds()
 	animator.reduced = hud.prefs.reduced
@@ -1052,6 +1059,12 @@ func set_presentation(key: String, on: bool) -> void:
 			polish.set_toggle(key,on)
 			if key == "ambient":
 				life.configure(hud.prefs.quality,hud.prefs.reduced or not on)
+				# Etapa 4.7.2: Pufi's ambient flight follows the ambient-animation switch.
+				if pufi_flight:
+					if on:
+						pufi_flight.start()
+					else:
+						pufi_flight.stop()
 		"camera":
 			camera.motion = hud.prefs.camera_motion if on else 2
 			if not on:
@@ -1188,3 +1201,28 @@ func use_lerik(kind: String) -> void:
 	animator.rig = body
 	animator.has_history = false
 	animator.settle()
+
+
+
+## Etapa 4.7.2: Pufi (Meshy model) flies round the castle on his own, whatever the game is doing.
+## The loop is computed from the castle's real bounds. No collision, no input, nothing saved.
+func _add_ambient_pufi() -> void:
+	var castle := AABB()
+	var first := true
+	for mesh: MeshInstance3D in $Castel.find_children("*","MeshInstance3D",true,false):
+		var box := mesh.global_transform*mesh.get_aabb()
+		castle = box if first else castle.merge(box)
+		first = false
+	var route := Path3D.new()
+	route.name = "PufiFlightPath"
+	route.curve = PufiFlight.path_around(castle)
+	add_child(route)
+	var pufi := PufiScene.instantiate()
+	pufi.name = "PufiAmbient"
+	pufi.scale = Vector3.ONE*PUFI_SCALE
+	add_child(pufi)
+	pufi_flight = PufiFlight.new()
+	pufi_flight.name = "ZborPufi"
+	add_child(pufi_flight)
+	pufi_flight.setup(pufi,route)
+	pufi_flight.start()

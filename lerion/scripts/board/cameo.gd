@@ -66,6 +66,9 @@ var data: Array = []
 
 
 func start(who: String, name: String, at: Vector3, look_at_point: Vector3, size := 1.0) -> void:
+	# Etapa 4.7.2: while this Pufi is on stage the ambient Meshy Pufi steps aside (one Pufi at a time).
+	if who == "pufi":
+		add_to_group("pufi_on_stage")
 	character = who
 	clip = name
 	base_scale = size

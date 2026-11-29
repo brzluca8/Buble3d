@@ -19,7 +19,7 @@ XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --script tools/check_
 # suitele: check_board, check_board_polish, check_board_rewards, check_crystal, check_developer,
 # check_map, check_premium, check_village_flow, check_super_crystal, check_energy_events,
 # check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45,
-# check_raids_v47, check_lerik_v471, check_lerik_meshy
+# check_raids_v47, check_lerik_v471, check_lerik_meshy, check_pufi_flight
 XDG_DATA_HOME=$(mktemp -d) godot --headless --script tools/sim_economy_v45.gd   # simularea economiei
 python3 tools/build_characters.py   # regenerează Lerik, Pongo, Pufi și cuferele 3D (Etapa 4.2)
 python3 tools/build_board_audio.py  # regenerează sunetele
@@ -51,3 +51,6 @@ Lerik reconstruit după fișa de referință „Lerik — Râsul aventurier”: 
 
 ## Etapa 4.7.1 — Lerik Meshy
 Pe tablă stă modelul Meshy aprobat (10.394 triunghiuri, 1 material, schelet Mixamo de 71 de oase, clipul real `Running`), condus de `LerikAnimator` printr-un rig adaptor. Modelul procedural rămâne rezervă (setarea `lerion/lerik_model`, butoane în Developer Panel). Showcase: `scenes/lerik_meshy_showcase.tscn`. Lipsesc din export clipurile Idle, Walk, Celebrate și Surprise. Detalii: [ETAPA_4_7_1_LERIK_MESHY.md](ETAPA_4_7_1_LERIK_MESHY.md).
+
+## Etapa 4.7.2 — Pufi, dragonul ambiental
+Pufi (modelul Meshy, 15.422 triunghiuri, Smart Rig de 47 de oase, fără clipuri) zboară continuu în jurul castelului, pe o buclă calculată din dimensiunile reale ale castelului, cu stările FLYING, HOVERING și TURNING și cu aripile animate în spațiul local al oaselor. Lerik joacă neschimbat. Showcase: `scenes/pufi_flight_showcase.tscn`. Detalii: [ETAPA_4_7_2_PUFI_ZBOR_AMBIENTAL.md](ETAPA_4_7_2_PUFI_ZBOR_AMBIENTAL.md).
