@@ -49,9 +49,10 @@ func _run() -> void:
 			verify(normal.dot(eye)+0.0001 >= (die.basis*side).dot(eye),"Fața citită după apropierea camerei")
 	verify(map.game.state == state,"Regia nu scrie în tranzacție")
 	map.body.idle(0.4)
-	var earlier: Transform3D = map.body.head.transform
+	# Etapa 4.7.1: head_transform() works for both Lerik models (procedural part, Meshy head bone).
+	var earlier: Transform3D = map.body.head_transform()
 	map.body.idle(2.16)
-	verify(not map.body.head.transform.is_equal_approx(earlier),"Capul urmărește respirația în repaus")
+	verify(not map.body.head_transform().is_equal_approx(earlier),"Capul urmărește respirația în repaus")
 	var flyers: int = map.hud.flights.get_child_count()
 	map.hud.fly_prize("energy",map.pawn.position,map.camera,100,false,0)
 	verify(map.hud.flights.get_child_count() == flyers,"Soldul plafonat nu lansează un simbol fictiv")

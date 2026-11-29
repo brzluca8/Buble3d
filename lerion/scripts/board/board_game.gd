@@ -8,6 +8,7 @@ const Crystal := preload("res://scripts/crystal/super_crystal_service.gd")
 const CrystalGlow := preload("res://scripts/board/crystal_glow.gd")
 const Polish := preload("res://scripts/board/polish.gd")
 const LerikAnimator := preload("res://scripts/board/lerik_animator.gd")
+const LerikModel := preload("res://scripts/characters/lerik_model.gd")
 const EnvironmentLife := preload("res://scripts/board/environment_life.gd")
 const Cameo := preload("res://scripts/board/cameo.gd")
 var life: EnvironmentLife
@@ -109,6 +110,8 @@ func _connect_mode() -> void:
 	polish.setup(path,village,crystal_glow.crystal_center())
 	polish.configure(hud.prefs.quality,hud.prefs.reduced)
 	_make_aura()
+	# Etapa 4.7.1: the Meshy Lerik replaces the procedural one (setting "lerion/lerik_model").
+	body = LerikModel.install(pawn,body)
 	animator = LerikAnimator.new()
 	animator.name = "AnimatieLerik"
 	add_child(animator)
@@ -1176,3 +1179,12 @@ func _recover_raid() -> void:
 		message.text = "Rezultat recuperat · %s" % str(done.village_name)
 		return
 	open_raid()
+
+
+## Switches the Lerik model on the board ("meshy" or "procedural"); presentation only (Developer Panel).
+func use_lerik(kind: String) -> void:
+	animator.settle()
+	body = LerikModel.install(pawn,body,kind)
+	animator.rig = body
+	animator.has_history = false
+	animator.settle()

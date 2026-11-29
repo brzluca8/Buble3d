@@ -107,6 +107,11 @@ func apply(pose: Dictionary) -> void:
 	set_part("CapatEsarfa",hinge(SCARF,Basis(Vector3.RIGHT,-scarf)*Basis(Vector3.BACK,0.25*scarf)))
 
 
+## Transform of the head in the character's space (tools and tests; the Meshy rig has the same).
+func head_transform() -> Transform3D:
+	return head.transform
+
+
 ## Compatibility with the Etapa 2 API (stride, crouch, cheer, glance), used by older tests and tools.
 func pose(stride: float, crouch: float, cheer: float, glance := 0.0) -> void:
 	apply({"lift": position.y - rest_position.y, "lean": rotation.x, "roll": rotation.z, "twist": rotation.y,

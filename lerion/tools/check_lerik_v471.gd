@@ -194,8 +194,11 @@ func game() -> void:
 	g.set_energy(50)
 	map.get_node("DeveloperPanel").sync_map()
 	await process_frame
+	# Since the Meshy integration (docs/ETAPA_4_7_1_LERIK_MESHY.md) this model is the backup: the
+	# game part of this suite switches the board to it, so the backup keeps being tested in play.
+	map.use_lerik("procedural")
 	var anim = map.animator
-	check(map.body.find_child("Rucsac",true,false) == null and map.body.find_child("PleoapaStanga",true,false) != null,"Pe tablă: Lerik nou, fără rucsac")
+	check(map.body.find_child("Rucsac",true,false) == null and map.body.find_child("PleoapaStanga",true,false) != null,"Pe tablă: Lerik procedural (rezervă), fără rucsac")
 	var saved: Dictionary = g.state.duplicate(true)
 	g.force_pair(Vector2i(3,4))
 	map._roll()

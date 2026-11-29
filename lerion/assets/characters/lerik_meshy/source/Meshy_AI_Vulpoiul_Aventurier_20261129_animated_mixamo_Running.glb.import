@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dmc8qnxbc0yd3"
-path="res://.godot/imported/test_rig_lerik_procedural.glb-0d01ad477a5288d7741b38efcf231b43.scn"
+uid="uid://u01hwlgko13"
+path="res://.godot/imported/Meshy_AI_Vulpoiul_Aventurier_20261129_animated_mixamo_Running.glb-2aa03dd2df0eb011e2db95a986f120d9.scn"
 
 [deps]
 
-source_file="res://assets/characters/lerik_meshy/test_rig_lerik_procedural.glb"
-dest_files=["res://.godot/imported/test_rig_lerik_procedural.glb-0d01ad477a5288d7741b38efcf231b43.scn"]
+source_file="res://assets/characters/lerik_meshy/source/Meshy_AI_Vulpoiul_Aventurier_20261129_animated_mixamo_Running.glb"
+dest_files=["res://.godot/imported/Meshy_AI_Vulpoiul_Aventurier_20261129_animated_mixamo_Running.glb-2aa03dd2df0eb011e2db95a986f120d9.scn"]
 
 [params]
 

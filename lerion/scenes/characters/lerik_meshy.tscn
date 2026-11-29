@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/lerik_meshy_rig.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/lerik_meshy/source/Meshy_AI_Vulpoiul_Aventurier_20261129_animated_mixamo_Running.glb" id="2"]
+
+[node name="LerikMeshy" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Adaptor" type="Node3D" parent="."]
+transform = Transform3D(0.68, 0, 0, 0, 0.68, 0, 0, 0, 0.68, 0, 0, -0.095)
+
+[node name="Model" parent="Adaptor" instance=ExtResource("2")]

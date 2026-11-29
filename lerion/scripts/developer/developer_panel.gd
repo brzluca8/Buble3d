@@ -987,6 +987,15 @@ func _moments(col: Node) -> void:
 		button(clips3,clip,func() -> void:
 			close_panel()
 			map.animator.play(clip))
+	# Etapa 4.7.1 (Meshy): switch the model on the board for this session only (presentation;
+	# the default is the project setting "lerion/lerik_model").
+	var models := row(col)
+	button(models,"Lerik Meshy",func() -> void:
+		close_panel()
+		map.use_lerik("meshy"))
+	button(models,"Lerik procedural (rezervă)",func() -> void:
+		close_panel()
+		map.use_lerik("procedural"))
 	button(col,"Pufi strănută lângă Lerik",func() -> void:
 		close_panel()
 		map.pufi_cameo())

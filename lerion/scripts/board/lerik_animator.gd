@@ -136,6 +136,9 @@ var state_from: Dictionary = {}
 var state_age := 1.0
 var smooth_bank := 0.0
 var smooth_accel := Vector3.ZERO
+# Etapa 4.7.1 (Meshy): run cycle and final jump, reported to rigs that play skeletal clips.
+var run_phase := 0.0
+var run_jump := 0.0
 
 
 func setup(owner_pawn: Node3D, body: Node3D, shadow: Node3D) -> void:
@@ -294,6 +297,7 @@ func _run_pose() -> Dictionary:
 	var travelled := run_step - run_origin
 	var final := float(run_steps)
 	var phase := travelled*run_cycles
+	run_phase = phase
 	var stride := sin(TAU*phase)
 	var contact := absf(cos(TAU*phase))
 	var pose := {"lift": 0.075*(1.0 - contact), "squash": 0.05*contact - 0.03, "lean": 0.17*intensity + 0.02,
@@ -303,6 +307,7 @@ func _run_pose() -> Dictionary:
 		"ear_back": 0.12 + 0.1*contact, "look_x": clampf(smooth_bank*1.2,-1.0,1.0), "brow_l": 0.2, "brow_r": 0.2}
 	# The last tile is a jump: short crouch, take-off, tucked flight, and the landing clip follows.
 	var p := travelled - (final - 1.0)
+	run_jump = clampf(p,0.0,1.0)
 	if p > 0.0:
 		var jump := {}
 		if p < 0.2:
@@ -410,6 +415,9 @@ func _secondary(delta: float, pose: Dictionary) -> void:
 
 func _write(pose: Dictionary) -> void:
 	last_pose = pose
+	# Skeletal rigs (Lerik Meshy) also need the state, to choose and sync their clips.
+	if rig.has_method("drive_state"):
+		rig.drive_state(state,clip,run_phase,run_jump if state == State.RUN else 0.0)
 	rig.apply(pose)
 	if shade:
 		shade.scale = Vector3.ONE*clampf(1.0 - 0.45*(float(pose.get("lift",0.0)) - BASE_LIFT),0.6,1.05)

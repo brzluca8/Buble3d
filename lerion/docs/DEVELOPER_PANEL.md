@@ -126,3 +126,5 @@ Pagina nouă „Atac și jaf”: multiplicatorul testelor, aterizare reală pe A
 ## Extensii Etapa 4.7.1
 
 Pagina „Animații și momente” are un rând nou cu clipurile lui Lerik `adjust_scarf` (își aranjează bandana; înlocuiește vechiul `hitch_pack`, fiindcă rucsacul a fost eliminat), `look_around` și `land`. Inspecția completă a modelului se face în `scenes/lerik_showcase.tscn`. Vezi [ETAPA_4_7_1_LERIK_MATCH_REFERINTA.md](ETAPA_4_7_1_LERIK_MATCH_REFERINTA.md).
+
+Lerik Meshy (Etapa 4.7.1): pe aceeași pagină, butoanele „Lerik Meshy” și „Lerik procedural (rezervă)” schimbă modelul de pe tablă doar în sesiunea curentă (numai prezentare). Modelul implicit vine din setarea de proiect `lerion/lerik_model`. Vezi [ETAPA_4_7_1_LERIK_MESHY.md](ETAPA_4_7_1_LERIK_MESHY.md).
