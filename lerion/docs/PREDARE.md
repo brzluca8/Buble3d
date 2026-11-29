@@ -54,3 +54,6 @@ Pe tablă stă modelul Meshy aprobat (10.394 triunghiuri, 1 material, schelet Mi
 
 ## Etapa 4.7.2 — Pufi, dragonul ambiental
 Pufi (modelul Meshy, 15.422 triunghiuri, Smart Rig de 47 de oase, fără clipuri) zboară continuu în jurul castelului, pe o buclă calculată din dimensiunile reale ale castelului, cu stările FLYING, HOVERING și TURNING și cu aripile animate în spațiul local al oaselor. Lerik joacă neschimbat. Showcase: `scenes/pufi_flight_showcase.tscn`. Detalii: [ETAPA_4_7_2_PUFI_ZBOR_AMBIENTAL.md](ETAPA_4_7_2_PUFI_ZBOR_AMBIENTAL.md).
+
+## Etapa 4.7.2B — Pufi, postura de zbor V2
+Pufi zboară orizontal (burta în jos, capul ridicat, aripile deschise lateral), cu GROUND_POSE (vertical, poza GLB) păstrată pentru jafuri. Pivoturile sunt HeadingPivot, BankPivot și FlightPosePivot. Stările sunt GROUND_IDLE, TAKEOFF, FLYING, GLIDING, HOVERING, TURNING și LANDING, iar API-ul pregătește jafurile. Detalii: [PUFI_FLIGHT_POSE_IMPLEMENTATION.md](PUFI_FLIGHT_POSE_IMPLEMENTATION.md).

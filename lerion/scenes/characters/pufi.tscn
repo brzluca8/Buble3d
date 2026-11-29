@@ -6,8 +6,12 @@
 [node name="Pufi" type="Node3D"]
 script = ExtResource("1")
 
-[node name="Pivot" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+[node name="HeadingPivot" type="Node3D" parent="."]
 
-[node name="Model" parent="Pivot" instance=ExtResource("2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.75, -0.05)
+[node name="BankPivot" type="Node3D" parent="HeadingPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0.28)
+
+[node name="FlightPosePivot" type="Node3D" parent="HeadingPivot/BankPivot"]
+
+[node name="Model" parent="HeadingPivot/BankPivot/FlightPosePivot" instance=ExtResource("2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.6, -0.28)

@@ -1,16 +1,18 @@
 extends Node3D
-## Etapa 4.7.2 · Pufi flight showcase: the real castle (same model, position and scale as on the
-## board), Pufi (Meshy) on the same flight controller and loop as in the game. Watch the flight,
-## the wings, the turns and the hover/fly transitions from the game camera, an orbit camera or a
-## close follow camera; stop and restart the flight; tune the wing parameters live; show the 3D
-## loop and the skeleton for debugging (these debug drawings exist only in this scene).
+## Etapa 4.7.2B · Pufi flight showcase: the real castle (same model, position and scale as on the
+## board), Pufi (Meshy) on the same controller and loop as in the game. Check the two postures
+## (ground / flight), take-off and landing, the wing beat, gliding, hovering and the banked turns,
+## from the game camera, an orbit camera or close cameras that follow Pufi (profile, front,
+## three-quarter, back); stop and restart; tune the wing parameters live; show the 3D loop and
+## the skeleton for debugging (these debug drawings exist only in this scene).
 ## Open scenes/pufi_flight_showcase.tscn and press F6.
 const PufiScene := preload("res://scenes/characters/pufi.tscn")
 const PufiFlight := preload("res://scripts/characters/pufi_flight_controller.gd")
 const CASTLE := preload("res://assets/kingdom/castle.glb")
 const MEADOW := preload("res://assets/kingdom/meadow.glb")
-const STATE_NAMES := ["FLYING", "HOVERING", "TURNING"]
-const CAMERAS := ["Cameră joc", "Orbită", "Urmărește Pufi"]
+const CAMERAS := ["Cameră joc", "Orbită", "Urmărește", "Profil", "Față", "3/4", "Spate"]
+## Follow cameras: angle round Pufi from his heading (0 = behind) and distance.
+const FOLLOW := {2: [0.6, 5.2], 3: [PI*0.5, 4.2], 4: [PI, 4.0], 5: [PI*0.75, 4.4], 6: [0.0, 4.4]}
 ## Same scale as the board (board_game.gd PUFI_SCALE).
 const PUFI_SCALE := 1.1
 
@@ -127,11 +129,16 @@ func _build_ui() -> void:
 	var row2 := HFlowContainer.new()
 	row2.custom_minimum_size.x = 690
 	col.add_child(row2)
+	_button(row2,"Postură sol",func() -> void: flight.enter_ground_mode())
+	_button(row2,"Postură zbor",func() -> void: flight.enter_flight_mode())
+	_button(row2,"Decolare",func() -> void: flight.play_takeoff())
+	_button(row2,"Aterizare",land)
+	_button(row2,"Planare",func() -> void: flight._enter(PufiFlight.State.GLIDING))
 	_button(row2,"Hover",func() -> void: flight._enter(PufiFlight.State.HOVERING))
-	_button(row2,"Viraj (turning)",func() -> void: flight._enter(PufiFlight.State.TURNING))
 	_button(row2,"Traseu 3D",func() -> void: path_lines.visible = not path_lines.visible)
 	_button(row2,"Schelet",func() -> void: bone_lines.visible = not bone_lines.visible)
-	for spec: Array in [["flap_frequency",1.0,3.5], ["flap_amplitude",0.2,0.8], ["outer_wing_delay",0.0,0.2], ["hover_amplitude",0.0,0.15]]:
+	for spec: Array in [["flap_frequency",1.0,3.5], ["hover_flap_frequency",1.5,4.5], ["flap_amplitude",0.2,0.8], ["outer_wing_delay",0.0,0.2],
+			["wing_fold_amount",0.0,1.0], ["glide_wing_spread",0.0,0.5], ["hover_amplitude",0.0,0.15]]:
 		var line := HBoxContainer.new()
 		col.add_child(line)
 		var label := Label.new()
@@ -158,8 +165,17 @@ func _button(parent: Control, text: String, action: Callable) -> void:
 	parent.add_child(b)
 
 
+## Lands on the meadow outside the loop, ahead of Pufi.
+func land() -> void:
+	var ahead: Vector3 = flight._point(flight.distance + 6.0)
+	var centre := bounds(castle).get_center()
+	var out := Vector3(ahead.x - centre.x,0.0,ahead.z - centre.z).normalized()
+	flight.play_landing(Vector3(ahead.x,0.0,ahead.z) + out*1.5)
+
+
 ## 0 the board's camera (position, angle and field of view of kingdom_camera at rest), 1 orbit
-## round the castle (drag, wheel), 2 a camera that follows Pufi.
+## round the castle (drag, wheel), 2–6 cameras that follow Pufi (behind-side, profile, front,
+## three-quarter, back).
 func set_camera(mode: int) -> void:
 	camera_mode = mode
 	if mode == 0:
@@ -168,7 +184,7 @@ func set_camera(mode: int) -> void:
 		camera.rotation_degrees = Vector3(-32.0,0.0,0.0)
 	else:
 		camera.fov = 40.0
-	follow = pufi.global_position
+	follow = pufi.bank_pivot.global_position
 
 
 func _process(delta: float) -> void:
@@ -176,15 +192,17 @@ func _process(delta: float) -> void:
 		var centre := Vector3(0,4.0,-10.0)
 		camera.position = centre + Vector3(sin(orbit_yaw)*cos(orbit_pitch),sin(orbit_pitch),cos(orbit_yaw)*cos(orbit_pitch))*orbit_distance
 		camera.look_at(centre)
-	elif camera_mode == 2:
-		follow = follow.lerp(pufi.global_position,1.0 - exp(-delta*3.0))
-		var back := Vector3(sin(flight.heading),0,cos(flight.heading))
-		camera.position = follow - back*4.5 + Vector3(2.2,1.6,0.0)
-		camera.look_at(follow + Vector3(0,0.8,0))
+	elif FOLLOW.has(camera_mode):
+		var centre: Vector3 = pufi.bank_pivot.global_position
+		follow = follow.lerp(centre,1.0 - exp(-delta*4.0)) if delta > 0.0 else centre
+		var spec: Array = FOLLOW[camera_mode]
+		var angle: float = flight.heading + PI + float(spec[0])
+		camera.position = follow + Vector3(sin(angle),0.0,cos(angle))*float(spec[1]) + Vector3(0,0.9,0)
+		camera.look_at(follow)
 	if bone_lines.visible:
 		_draw_bones()
-	status.text = "Pufi · %s · viteză %.2f m/s · înclinare %.0f° · %s · 15.422 triunghiuri, 47 oase" % [
-		STATE_NAMES[flight.state],flight.speed,rad_to_deg(flight.bank),"zboară" if flight.is_running() else "oprit"]
+	status.text = "Pufi · %s · postură %.0f%% · viteză %.2f m/s · înclinare %.0f° · %s · 15.422 triunghiuri, 47 oase" % [
+		flight.state_name(),pufi.posture_amount()*100.0,flight.speed,rad_to_deg(flight.bank),"activ" if flight.is_running() else "oprit"]
 
 
 func _draw_bones() -> void:

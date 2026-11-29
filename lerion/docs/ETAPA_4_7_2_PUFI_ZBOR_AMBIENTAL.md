@@ -1,5 +1,7 @@
 # Etapa 4.7.2 — Pufi, dragonul ambiental
 
+> **Actualizare 4.7.2B:** postura de zbor, pivoturile, stările (7) și animația aripilor descrise mai jos au fost înlocuite de versiunea orizontală. Vezi [PUFI_FLIGHT_POSE_IMPLEMENTATION.md](PUFI_FLIGHT_POSE_IMPLEMENTATION.md). Importul, maparea oaselor, bucla din jurul castelului și integrarea în joc rămân cele de aici.
+
 Pufi, modelul Meshy furnizat, zboară continuu în jurul castelului principal, cât timp Lerik joacă normal. Etapa este exclusiv vizuală și ambientală: jafurile, intrarea în castel și minijocul cu sacii nu sunt implementate.
 
 Nu s-au modificat: mașina de stări a jocului, zarurile, energia, recompensele, economia, cele 36 de căsuțe, camera, salvarea, Pongo, Lerik și prezentarea atacurilor și jafurilor.
