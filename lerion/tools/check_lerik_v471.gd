@@ -9,9 +9,13 @@ const POSE := preload("res://scripts/board/lerik_pose.gd")
 const Animator := preload("res://scripts/board/lerik_animator.gd")
 const Profile := preload("res://scripts/developer/dev_profile.gd")
 const Save := preload("res://scripts/board/board_save.gd")
-const PARTS := ["Trunchi","Esarfa","CapatEsarfa","Cap","Ochi","Pupile","Pleoape","SprancenaStanga","SprancenaDreapta","Gura","GuraDeschisa",
+## Polish 4.7.1A: the static bandana ring is merged into Trunchi and the smile line into Cap.
+const PARTS := ["Trunchi","CapatEsarfa","Cap","Ochi","Pupile","Pleoape","SprancenaStanga","SprancenaDreapta","GuraDeschisa",
 	"Ochelari","CureaOchelari","UrecheStanga","UrecheDreapta","Coada","PiciorStang","PiciorDrept","BratStang","BratDrept","ManaStanga","ManaDreapta","Felinar"]
-const GLOVE := Vector3(0.292,0.405,0.022)
+const GLOVE := Vector3(0.292,0.37,0.022)
+## Complexity of the 4.7.1A base model: the polish may not exceed it.
+const BASE_TRIANGLES := 6310
+const BASE_PARTS := 23
 
 var checks := 0
 var failures := 0
@@ -79,7 +83,12 @@ func model() -> void:
 	var now := triangles(lerik)
 	var before := triangles(legacy)
 	print("Lerik: %d triunghiuri (înainte %d), %d piese (înainte %d)" % [now,before,lerik.get_child_count(),legacy.get_child_count()])
-	check(now < 16000,"Buget geometric Android: %d triunghiuri" % now)
+	check(now <= BASE_TRIANGLES,"Nu depășește baza 4.7.1A: %d ≤ %d triunghiuri" % [now,BASE_TRIANGLES])
+	check(lerik.get_child_count() <= BASE_PARTS,"Piese (draw calls) ≤ %d: %d" % [BASE_PARTS,lerik.get_child_count()])
+	# Lynx read at board distance: the sideburns widen the jaw; brows stand clear of the goggle strap.
+	lerik.apply({})
+	check(box(lerik.part("Cap")).size.x >= 0.8,"Smocurile de râs lărgesc maxilarul (%.2f m)" % box(lerik.part("Cap")).size.x)
+	check(box(lerik.part("SprancenaStanga")).end.y < box(lerik.part("CureaOchelari")).position.y - 0.01,"Sprâncenele nu se lipesc de cureaua ochelarilor")
 	legacy.free()
 	# The lantern is hidden in normal play.
 	lerik.apply({})
@@ -100,8 +109,8 @@ func pivots() -> void:
 		var arm := "BratStang" if side < 0 else "BratDrept"
 		var hand := "ManaStanga" if side < 0 else "ManaDreapta"
 		var shoulder := POSE.SHOULDER*Vector3(side,1,1)
-		var elbow := Vector3(side*0.25,0.53,0.0)
-		for pose in [{"raise" + tag: 1.2},{"arm" + tag: -1.0},{"raise" + tag: 2.6,"arm" + tag: -0.5,"reach" + tag: 1.0},{"cross" + tag: 0.8,"arm" + tag: -1.7,"reach" + tag: 0.3}]:
+		var elbow := Vector3(side*0.25,0.495,0.0)
+		for pose in [{"raise" + tag: 1.2},{"arm" + tag: -1.0},{"raise" + tag: 2.9,"arm" + tag: -0.7,"reach" + tag: 0.5},{"cross" + tag: 0.8,"arm" + tag: -1.7,"reach" + tag: 0.3}]:
 			lerik.apply(pose)
 			check(near(lerik.part(arm).transform*shoulder,shoulder),"Umăr fix %s %s" % [tag,str(pose)])
 			check(near(lerik.part(arm).transform*elbow,lerik.part(hand).transform*elbow),"Mâna rămâne prinsă de braț %s %s" % [tag,str(pose)])
@@ -112,7 +121,7 @@ func pivots() -> void:
 		lerik.apply({"ear" + tag: 0.5,"ear_back": 0.4})
 		check(near(lerik.part("UrecheStanga" if side < 0 else "UrecheDreapta").transform*ear,ear),"Baza urechii fixă " + tag)
 	lerik.apply({"head_yaw": 0.6,"head_pitch": 0.3,"head_roll": 0.2})
-	for name in ["Cap","Ochi","Ochelari","UrecheStanga","Gura"]:
+	for name in ["Cap","Ochi","Ochelari","UrecheStanga","Pupile"]:
 		check(near(lerik.part(name).transform*POSE.NECK,POSE.NECK),"Gâtul este pivotul pentru " + name)
 	lerik.apply({"tail_pitch": 0.5,"tail_yaw": -0.4})
 	check(near(lerik.part("Coada").transform*POSE.TAIL,POSE.TAIL),"Baza cozii fixă")
@@ -154,17 +163,36 @@ func pivots() -> void:
 	var lens_down := box(lerik.part("Ochelari"))
 	check(absf(lens_down.get_center().y - POSE.EYES.y) < 0.05 and lens_down.end.z > pupils.end.z + 0.02,"Ochelarii coborâți stau în fața ochilor")
 	# The hands really reach the goggles and the bandana in their clips.
-	# Goggles: the gloves hold the outer rims when grabbing (t 0.28, on the forehead) and while
-	# pulling them down (t 0.5); bandana: both gloves on the knot (t 0.42).
-	for clip_time in [["goggles",0.28,"Ochelari"],["goggles",0.5,"Ochelari"],["adjust_scarf",0.42,"Esarfa"]]:
+	# Goggles: after the nod drops them, the gloves hold the outer rims at eye level (t 0.55 and 0.8);
+	# bandana: both gloves on the knot (t 0.42); confused: the glove at the temple (t 0.34).
+	for clip_time in [["goggles",0.55],["goggles",0.8],["adjust_scarf",0.42],["confused",0.34]]:
 		var pose := Animator.sample(clip_time[0],clip_time[1])
 		lerik.apply(pose)
-		var center: Vector3 = box(lerik.part(clip_time[2])).get_center()
+		var center: Vector3 = box(lerik.part("Ochelari")).get_center()
 		for side in [-1.0,1.0]:
-			var target := center + Vector3(side*0.2,0,0) if clip_time[2] == "Ochelari" else Vector3(side*0.05,0.69,0.22)
+			var target: Vector3
+			match clip_time[0]:
+				"goggles": target = center + Vector3(side*0.235,0,0)
+				"adjust_scarf": target = Vector3(side*0.05,0.69,0.22)
+				_:
+					if side < 0:
+						continue
+					target = lerik.part("Cap").transform*Vector3(0.3,1.0,0.12)
 			var hand: Node3D = lerik.part("ManaStanga" if side < 0 else "ManaDreapta")
 			var glove: Vector3 = hand.transform*(GLOVE*Vector3(side,1,1))
-			check(glove.distance_to(target) < 0.1,"«%s» t=%.2f: mâna %s la %s (%.2f m)" % [clip_time[0],clip_time[1],"stângă" if side < 0 else "dreaptă",clip_time[2],glove.distance_to(target)])
+			check(glove.distance_to(target) < 0.1,"«%s» t=%.2f: mâna %s ajunge (%.2f m)" % [clip_time[0],clip_time[1],"stângă" if side < 0 else "dreaptă",glove.distance_to(target)])
+	# The cartoon reach stays moderate in every clip: at most +0.18 m (upper arm ≤ 2.1× its length).
+	var most := 0.0
+	for name: String in Animator.CLIPS:
+		for key: Array in Animator.CLIPS[name][1]:
+			for side in ["reach_l","reach_r"]:
+				most = maxf(most,float((key[1] as Dictionary).get(side,0.0)))
+	check(most <= 0.5,"Întinderea brațelor limitată (max reach %.2f)" % most)
+	check(1.0 + POSE.REACH*most/POSE.ELBOW_DROP <= 2.1,"Brațul întins nu e grotesc (×%.2f)" % (1.0 + POSE.REACH*most/POSE.ELBOW_DROP))
+	# Run: the foot sweep of one step matches the 0.45 m the pawn travels (no skating).
+	var sweep := 2.0*POSE.HIP.y*1.2*sin(Animator.LEG_SWING)
+	check(absf(sweep - 0.45)/0.45 < 0.15,"Pasul se potrivește cu solul (%.2f m față de 0.45 m)" % sweep)
+	check(Animator.WATCH_BOUNCE <= 7.0,"Fără tremur la privirea spre zaruri (%.1f rad/s)" % Animator.WATCH_BOUNCE)
 	check(Animator.CLIPS.has("adjust_scarf") and not Animator.CLIPS.has("hitch_pack") and "adjust_scarf" in Animator.IDLE_CLIPS,"«adjust_scarf» înlocuiește «hitch_pack»")
 	var anim := Animator.new()
 	for key: String in anim.spring:
@@ -222,6 +250,9 @@ func game() -> void:
 	for key in ["raise_l","raise_r","reach_l","reach_r","goggles","mouth_open","blink","eye_wide","brow_tilt"]:
 		check(absf(float(rest.get(key,0.0))) < 0.06,"După settle: %s neutru (%.3f)" % [key,float(rest.get(key,0.0))])
 	check(not anim.busy(),"Nicio animație activă după settle")
+	anim.blink = 0.8
+	anim.settle()
+	check(anim.blink == 0.0 and float(anim.last_pose.get("blink",0.0)) == 0.0,"Settle oprește o clipire începută")
 	# Skip during a walk lands at once with the same result.
 	g.force_pair(Vector2i(2,2))
 	map._roll()

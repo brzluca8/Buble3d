@@ -206,3 +206,6 @@ API-ul public folosit de joc este neschimbat: `watch_dice`, `react_to_dice`, `st
 - Fără schelet: animațiile sunt procedurale și pe cadre-cheie, pe piese rigide.
 - Smocurile obrajilor și urechile sunt plăci, deci subțiri în profil.
 - Felinarul nu emite lumină reală; e doar culoare.
+
+## Finisaj ulterior
+Polish-ul de după această etapă (smocuri de râs, contur pentru ochi, sprâncene, ochelari pe creștet, brațe mai lungi, `reach` limitat, alergare fără alunecare, 5.838 de triunghiuri și 21 de piese) este descris în [LERIK_POLISH_4_7_1A.md](LERIK_POLISH_4_7_1A.md).
