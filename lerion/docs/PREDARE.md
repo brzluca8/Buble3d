@@ -19,7 +19,7 @@ XDG_DATA_HOME=$(mktemp -d) godot --headless --fixed-fps 60 --script tools/check_
 # suitele: check_board, check_board_polish, check_board_rewards, check_crystal, check_developer,
 # check_map, check_premium, check_village_flow, check_super_crystal, check_energy_events,
 # check_cards, check_visual, check_animation, check_construction, check_board_v44, check_buildings_v45,
-# check_raids_v47, check_lerik_v471, check_lerik_meshy, check_pufi_flight, check_pufi_heist
+# check_raids_v47, check_lerik_v471, check_lerik_meshy, check_pufi_flight, check_pufi_heist, check_pongo_attack
 XDG_DATA_HOME=$(mktemp -d) godot --headless --script tools/sim_economy_v45.gd   # simularea economiei
 python3 tools/build_characters.py   # regenerează Lerik, Pongo, Pufi și cuferele 3D (Etapa 4.2)
 python3 tools/build_board_audio.py  # regenerează sunetele
@@ -60,3 +60,6 @@ Pufi zboară orizontal (burta în jos, capul ridicat, aripile deschise lateral),
 
 ## Etapa 4.7.3 — Jaful lui Pufi (sat adversar, castel, slot)
 Pe JAF (8, 18, 26): alegerea dintre 3 sate fictive salvate, plecarea lui Pufi (aceeași instanță ambientală), satul advers construit din modelele jocului, intrarea pe poarta castelului, sala comorilor (randarea interioară) cu slotul de 3 tamburi (MONEDĂ, SAC, LINGOU), ieșirea cu prada și întoarcerea la zborul ambiental. Rezultatul se salvează la tragere, înainte de animație; plata (multiplicator, plafonul victimei, Han o dată) se face la oprirea tamburilor; orice repornire reia faza salvată fără dublare. ATAC neschimbat. Test: `tools/check_pufi_heist.gd` (73 verificări). Toate cele 21 de suite: 0 erori. Detalii: [ETAPA_4_7_3_PUFI_HEIST_SLOT.md](ETAPA_4_7_3_PUFI_HEIST_SLOT.md).
+
+## Etapa 4.7.4 — Pongo și atacul cu ciocan
+Pongo (modelul Meshy, 50 de oase Mixamo, clipurile reale Walking / Running / Heavy_Hammer_Swing + strat procedural pe oasele reale) se plimbă prin satul principal (în interiorul buclei, fără a călca traseul) și atacă. La ATAC: fereastra cu trei sate fictive, selecția clădirii cu degetul (contur luminos pe clădirile atacabile), Pongo aleargă, echipează un ciocan separat, îl ridică deasupra capului și lovește; **reușit** = zguduire, nor de praf, fragmente, unelte, o avarie; **scut** = scut albastru, ciocanul ricoșează în botul lui Pongo, aruncat, amețit cu stele, ridicat. Rezultatul și plata se salvează înainte de animație; o singură plată și o singură avarie. Test: `tools/check_pongo_attack.gd` (96 verificări). Scenă de inspecție: `scenes/pongo_showcase.tscn`. Toate cele 22 de suite: 0 erori. Detalii: [ETAPA_4_7_4_PONGO_ATAC.md](ETAPA_4_7_4_PONGO_ATAC.md).

@@ -141,11 +141,18 @@ func _curve_length() -> float:
 
 
 ## Camera: first the village with the building, closing in as Pongo arrives and winds up.
+## The camera looks from the village side of the building, a little from the side, so Pongo is seen
+## in profile (the hammer's blow and the snout hit read from the side, not from behind).
+func _cam_yaw() -> float:
+	var side := signf(base.x) if absf(base.x) > 0.1 else 1.0
+	return -side*0.8
+
+
 func _frame_camera(stage_value: float) -> void:
 	var focus := base + Vector3(0.0,1.0,0.0) + toward*1.2
 	var radius := lerpf(15.0,9.6,stage_value)
 	var pitch := lerpf(38.0,27.0,stage_value)
-	camera.frame_raid(focus,radius,pitch,atan2(toward.x,toward.z)*0.55)
+	camera.frame_raid(focus,radius,pitch,_cam_yaw())
 
 
 ## ---- Frame ---------------------------------------------------------------------------------------------------------
@@ -201,7 +208,7 @@ func _on_action(name: String) -> void:
 		"equip":
 			phase = "anticipate"
 			_frame_camera(1.0)
-			camera.frame_raid(base + Vector3(0.0,1.2,0.0) + toward*1.0,8.6,25.0,atan2(toward.x,toward.z)*0.55)
+			camera.frame_raid(base + Vector3(0.0,1.2,0.0) + toward*1.0,8.6,25.0,_cam_yaw())
 			pongo.play("anticipate",0.0,{"duration": 1.1,"hold": 0.4})
 		"anticipate":
 			phase = "smash"
@@ -248,7 +255,7 @@ func _on_event(name: String, at: Vector3) -> void:
 			polish._particles(base + Vector3(0.0,1.2,0.0),Color("#bfe8ff"),22,3.4,0.8,0.22,false,polish.star_texture)
 			polish.ring_burst(Vector3(base.x,base.y,base.z),Color("#9fd4ff"),2.8,0.6)
 			stage.show_shields(int(receipt.get("shields_after",0)))
-			camera.frame_raid(base + Vector3(0.0,1.0,0.0) + toward*1.8,10.8,29.0,atan2(toward.x,toward.z)*0.55)
+			camera.frame_raid(base + Vector3(0.0,1.0,0.0) + toward*1.8,10.8,29.0,_cam_yaw())
 		"land":
 			polish.dust_puff(Vector3(at.x,base.y + 0.05,at.z),1.1)
 			_shake(0.25)

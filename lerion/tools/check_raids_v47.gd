@@ -516,7 +516,7 @@ func scene() -> void:
 	g.cancel_action()
 	g.prepare_action("attack",3)
 	map._refresh()
-	check(map.hud.roll_button.text.begins_with("ATACĂ") and not map.hud.roll_button.disabled,"Butonul principal: ATACĂ CU PUFI")
+	check(map.hud.roll_button.text.begins_with("ATACĂ") and not map.hud.roll_button.disabled,"Butonul principal: ATACĂ CU PONGO")
 	map._roll()
 	check(map.raid_active() and map.attack_flow.picker.visible,"Butonul redeschide atacul (nu aruncă): fereastra cu satele")
 	await _pick_first(map)

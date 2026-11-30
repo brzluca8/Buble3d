@@ -19,10 +19,10 @@ signal action_finished(name: String)
 const CLIP_WALK := "Walking"
 const CLIP_RUN := "Running"
 const CLIP_SWING := "Heavy_Hammer_Swing"
-## Moments of Heavy_Hammer_Swing (seconds): hands lowest before the rise, hammer highest behind the head,
-## the head touches the ground, the end of the clip.
+## Moments of Heavy_Hammer_Swing (seconds): hands lowest before the rise, hammer standing up above the
+## head (its head is at 1.7 m, over the helmet), the head touches the ground, the end of the clip.
 const SWING_DIP := 0.46
-const SWING_PEAK := 1.18
+const SWING_PEAK := 1.36
 const SWING_IMPACT := 1.66
 const SWING_END := 1.83
 ## Ground speed (model units per second) of one real cycle of each clip, measured from the feet.
@@ -791,7 +791,7 @@ func _build_stars() -> void:
 	var star := PackedVector2Array()
 	for k in range(10):
 		var a := TAU*float(k)/10.0 - PI*0.5
-		star.append(Vector2(cos(a),sin(a))*(0.1 if k % 2 == 0 else 0.045))
+		star.append(Vector2(cos(a),sin(a))*(0.19 if k % 2 == 0 else 0.085))
 	var mesh := _prism(star,0.025)
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color("#ffe14a")
@@ -818,10 +818,10 @@ func _update_stars(dt: float) -> void:
 	if not stars.visible:
 		return
 	star_age += dt
-	var top := skeleton.get_bone_global_pose(int(bones[BONE_NAMES.top])).origin + Vector3(0.0,0.2,0.0)
+	var top := skeleton.get_bone_global_pose(int(bones[BONE_NAMES.top])).origin + Vector3(0.0,0.26,0.0)
 	for i in range(STAR_COUNT):
 		var a := star_age*4.2 + TAU*float(i)/float(STAR_COUNT)
 		var piece := stars.get_child(i) as Node3D
-		piece.position = top + Vector3(cos(a)*0.34,0.03*sin(star_age*9.0 + i),sin(a)*0.34*0.8)
+		piece.position = top + Vector3(cos(a)*0.5,0.05*sin(star_age*9.0 + i),sin(a)*0.5*0.8)
 		piece.rotation = Vector3(0.0,star_age*5.0 + i,0.0)
 		piece.scale = Vector3.ONE*stars_on*(0.9 + 0.2*sin(star_age*7.0 + i*2.0))

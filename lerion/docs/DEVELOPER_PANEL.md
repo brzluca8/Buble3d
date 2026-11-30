@@ -133,3 +133,6 @@ Pufi ambiental (Etapa 4.7.2): comutatorul „animații ambientale” oprește ș
 
 ## Etapa 4.7.3 — Jaful lui Pufi
 Pe pagina „Atac și jaf”: rezultatul de jaf forțat după tamburi (Aleator, 3 lingouri / JACKPOT, 3 saci, 3 monede, Două la fel, Toate diferite); fazele jafului direct, fiecare pregătind un jaf real cu multiplicatorul de teste (Alegerea satului, Plecarea lui Pufi, Satul advers + intrarea, Interiorul (slot), Ieșirea și întoarcerea); „Închidere după tragere + reluare” (tragerea salvată se regăsește identic într-o copie a profilului și se plătește o dată). Vezi [ETAPA_4_7_3_PUFI_HEIST_SLOT.md](ETAPA_4_7_3_PUFI_HEIST_SLOT.md).
+
+## Etapa 4.7.4 — ATAC cu Pongo
+Pe pagina „Atac și jaf”, secțiunea „ATAC cu Pongo”: Patrula lui Pongo (stare), Alegerea adversarului, Satul adversarului, Selecția clădirii, Atac reușit, Atac blocat de scut, Reacția de amețeală, Atac asupra Minei, Clădire cu 2 avarii, Întoarcerea în sat, Continuă jocul. Fiecare buton pregătește un atac real (o aruncare salvată) pe primul sat oferit și îl duce în faza cerută. Vezi [ETAPA_4_7_4_PONGO_ATAC.md](ETAPA_4_7_4_PONGO_ATAC.md).

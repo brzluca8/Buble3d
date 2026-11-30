@@ -125,7 +125,7 @@ func _card(village: Dictionary) -> void:
 	# The emblem carries the village's initial (the name after "Satul / Valea / ..." when there is one).
 	var words := str(village.get("name","?")).split(" ")
 	art.glyph = words[-1].substr(0,1).to_upper() if words.size() > 0 else "?"
-	art.custom_minimum_size = Vector2(150,118)
+	art.custom_minimum_size = Vector2(128,118)
 	row.add_child(art)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -133,7 +133,7 @@ func _card(village: Dictionary) -> void:
 	row.add_child(info)
 	var name_label := Label.new()
 	name_label.text = str(village.get("name","?"))
-	name_label.add_theme_font_size_override("font_size",30)
+	name_label.add_theme_font_size_override("font_size",26)
 	name_label.add_theme_color_override("font_color",Color("#fff4dc"))
 	name_label.clip_text = true
 	info.add_child(name_label)
@@ -160,8 +160,8 @@ func _card(village: Dictionary) -> void:
 	info.add_child(treasury)
 	var go := Button.new()
 	go.text = "ATACĂ" if mode == "attack" else "JEFUIEȘTE"
-	go.custom_minimum_size = Vector2(170,72)
-	go.add_theme_font_size_override("font_size",26)
+	go.custom_minimum_size = Vector2(150,72)
+	go.add_theme_font_size_override("font_size",24)
 	var green := StyleBoxFlat.new()
 	green.bg_color = Color("#5cc23a")
 	green.border_color = Color("#2f7a1e")

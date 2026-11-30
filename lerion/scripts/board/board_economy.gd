@@ -247,7 +247,7 @@ func scope_text(building: String, count: int) -> String:
 		"energy_bonus":
 			return "Se aplică energiei din căsuțele de energie, din Ruleta Magică și din evenimente (nu regenerării)."
 		"raid_bonus":
-			return "Mărește monedele atacatorului din atacurile lui Pufi și jafurile lui Pongo. Devine activ odată cu atacul și jaful (Etapa 4.7)."
+			return "Mărește monedele atacatorului din atacurile lui Pongo și jafurile lui Pufi. Devine activ odată cu atacul și jaful (Etapa 4.7)."
 		"mine":
 			return "Producție pornită manual, câte un ciclu de 24 de ore. Cristalele rare se colectează la final."
 	var tiles := tiles_for(building,count).size()
