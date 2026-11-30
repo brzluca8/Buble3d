@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/pongo_character.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/pongo_meshy/source/Meshy_AI_Pongo_animated_mixamo_All_animation.glb" id="2"]
+
+[node name="Pongo" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Adaptor" type="Node3D" parent="."]
+transform = Transform3D(0.86, 0, 0, 0, 0.86, 0, 0, 0, 0.86, 0, 0, 0)
+
+[node name="Modelul" parent="Adaptor" instance=ExtResource("2")]
