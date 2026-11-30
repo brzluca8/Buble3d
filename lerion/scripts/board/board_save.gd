@@ -924,8 +924,9 @@ func _open_action(next: Dictionary, kind: String, multiplier: int, tile: int, no
 		"village_id":str(chosen.id),"created":now}
 	# Etapa 4.7.3: a heist offers three fictional villages to choose from (saved with the action, so a
 	# restart shows the same three). The first one is the default until the player chooses.
-	if kind == "heist":
-		var offer := _heist_offer(next,chosen,now)
+	# Etapa 4.7.4: the attack offers its three villages the same way.
+	if kind == "heist" or kind == "attack":
+		var offer := _heist_offer(next,chosen,now,kind)
 		next.pending_action.candidates = offer
 		next.pending_action.village_id = str(offer[0])
 		next.pending_action.chosen = false
@@ -934,11 +935,12 @@ func _open_action(next: Dictionary, kind: String, multiplier: int, tile: int, no
 
 ## Etapa 4.7.3: three different fictional villages that still have coins (random order); exhausted
 ## villages are replaced by new fictional ones when fewer than three are eligible.
-func _heist_offer(next: Dictionary, first: Dictionary, now: int) -> Array:
+func _heist_offer(next: Dictionary, first: Dictionary, now: int, kind := "heist") -> Array:
 	var wanted := int(Raids.config().heist.get("candidates",3))
 	var eligible: Array = []
 	for village: Dictionary in next.villages:
-		if int(village.coins) > 0 and village.id != first.id:
+		var usable: bool = int(village.coins) > 0 if kind == "heist" else not action_targets(village,kind).is_empty()
+		if usable and village.id != first.id:
 			eligible.append(str(village.id))
 	for i in range(eligible.size() - 1,0,-1):
 		var j := rng.randi_range(0,i)
@@ -1049,10 +1051,11 @@ func _draw_heist() -> String:
 # reels before any animation (calling it again returns the same spin: no re-roll); resolve_heist()
 # pays it ONCE through resolve_action (victim's coins limit, Inn bonus once, receipt, journal).
 
-## The villages offered for the pending heist (the saved three; older saves: the saved village).
-func heist_candidates() -> Array:
+## The villages offered for the pending action (heist or attack): the saved three; older saves: the
+## saved village.
+func action_candidates() -> Array:
 	var pending := pending_action()
-	if pending.is_empty() or str(pending.kind) != "heist":
+	if pending.is_empty() or not str(pending.kind) in ["heist","attack"]:
 		return []
 	var ids: Array = pending.get("candidates",[str(pending.village_id)])
 	var out: Array = []
@@ -1063,28 +1066,46 @@ func heist_candidates() -> Array:
 	return out
 
 
-func heist_chosen() -> bool:
+func heist_candidates() -> Array:
+	return action_candidates() if str(pending_action().get("kind","")) == "heist" else []
+
+
+## True once the village was chosen (or there was nothing to choose: older saves, a spin already saved).
+func action_chosen() -> bool:
 	var pending := pending_action()
 	return not pending.is_empty() and (bool(pending.get("chosen",false)) or pending.has("spin") or not pending.has("candidates"))
 
 
-func choose_heist_village(id: String) -> bool:
+func heist_chosen() -> bool:
+	return action_chosen()
+
+
+## Saves the player's choice of village among the offered ones. A heist needs coins in the village, an
+## attack needs at least one building that can be attacked. Refused (nothing changes) otherwise.
+func choose_action_village(id: String) -> bool:
 	last_refusal = ""
 	var pending := pending_action()
-	if busy or pending.is_empty() or str(pending.kind) != "heist" or pending.has("spin"):
+	if busy or pending.is_empty() or not str(pending.kind) in ["heist","attack"] or pending.has("spin"):
 		return false
 	var ids: Array = pending.get("candidates",[str(pending.village_id)])
 	var village := Raids.find_village(state,id)
 	if not id in ids or village.is_empty():
 		last_refusal = "Satul nu este printre cele propuse."
 		return false
-	if int(village.coins) <= 0:
+	if str(pending.kind) == "heist" and int(village.coins) <= 0:
 		last_refusal = "Satul nu mai are monede."
+		return false
+	if str(pending.kind) == "attack" and action_targets(village,"attack").is_empty():
+		last_refusal = "Satul nu mai are clădiri de atacat."
 		return false
 	var next := state.duplicate(true)
 	next.pending_action.village_id = id
 	next.pending_action.chosen = true
 	return _commit(next)
+
+
+func choose_heist_village(id: String) -> bool:
+	return choose_action_village(id) if str(pending_action().get("kind","")) == "heist" else false
 
 
 ## The saved spin of the pending heist ({} when none yet).

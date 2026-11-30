@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Etapa 4.7 · interface of an attack (Pufi) or a heist (Pongo) on a fictional village.
+## Etapa 4.7 · interface of an attack (Pongo, from 4.7.4) on a fictional village.
 ## SELECT: banner (village, ATAC / JAF, shields, multiplier) + a card with the chosen building, its
 ## built / functional level, damage, availability (with the reason when it cannot be chosen), the
 ## possible reward and the confirm button. The player chooses by touching a building in 3D or one of
@@ -217,7 +217,7 @@ func _fill_banner(shields: int) -> void:
 	banner.add_theme_stylebox_override("panel",_frame(tint))
 	card.add_theme_stylebox_override("panel",_frame(tint))
 	play_bar.add_theme_stylebox_override("panel",_frame(tint,20))
-	mode_label.text = "ATAC · PUFI" if attack else "JAF · PONGO"
+	mode_label.text = "ATAC · PONGO" if attack else "JAF · PUFI"
 	mode_label.add_theme_color_override("font_color",tint)
 	village_label.text = str(village.get("name",""))
 	var multiplier := int(pending.get("multiplier",shown_receipt.get("multiplier",1)))
@@ -250,7 +250,7 @@ func refresh() -> void:
 		chip.modulate = Color(1,1,1) if why.is_empty() else Color(0.72,0.66,0.74)
 		chip.text = SHORT[slot] if why.is_empty() else "%s ✕" % SHORT[slot]
 		chip.tooltip_text = why
-	hint_label.text = ("Atinge o clădire a satului pe care să o atace Pufi." if attack else "Atinge o clădire lângă care să sape Pongo.") if selected < 0 else ""
+	hint_label.text = ("Atinge o clădire care strălucește: Pongo o lovește cu ciocanul uriaș." if attack else "Atinge o clădire lângă care să sape Pongo.") if selected < 0 else ""
 	hint_label.visible = selected < 0
 	building_label.visible = selected >= 0
 	levels_label.visible = selected >= 0

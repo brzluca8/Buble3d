@@ -15,6 +15,10 @@ var title := Label.new()
 var cards: Array[Control] = []
 var buttons: Array[Button] = []
 var multiplier := 1
+## "heist" (Pufi, treasury) or "attack" (Etapa 4.7.4, Pongo: shields and buildings that can be hit).
+var mode := "heist"
+var note: Label
+var shield_max := 3
 
 
 func _ready() -> void:
@@ -47,7 +51,7 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(title)
-	var note := Label.new()
+	note = Label.new()
 	note.text = "Sate fictive ale jocului · Pufi intră în castel și trage de maneta comorilor"
 	note.add_theme_font_size_override("font_size",22)
 	note.add_theme_color_override("font_color",Color("#cdbfe8"))
@@ -75,8 +79,15 @@ func _fit() -> void:
 
 
 ## Shows the offered villages. `villages`: dictionaries from the save (fictional or, later, real).
-func open(villages: Array, mult: int) -> void:
+func open(villages: Array, mult: int, kind := "heist") -> void:
 	multiplier = mult
+	mode = kind
+	if mode == "attack":
+		title.text = "ALEGE SATUL PE CARE VREI SĂ-L ATACI"
+		note.text = "Sate fictive ale jocului · Pongo intră în sat cu ciocanul uriaș"
+	else:
+		title.text = "ALEGE SATUL PE CARE VREI SĂ-L JEFUIEȘTI"
+		note.text = "Sate fictive ale jocului · Pufi intră în castel și trage de maneta comorilor"
 	for child in list.get_children():
 		child.queue_free()
 	cards.clear()
@@ -136,12 +147,19 @@ func _card(village: Dictionary) -> void:
 	meta.add_theme_color_override("font_color",Color("#cdbfe8"))
 	info.add_child(meta)
 	var treasury := Label.new()
-	treasury.text = "Vistierie: %d monede" % int(village.get("coins",0))
+	if mode == "attack":
+		var marks := ""
+		var shields := int(village.get("shields",0))
+		for i in range(shield_max):
+			marks += "◆" if i < shields else "◇"
+		treasury.text = "Scuturi %s %d/%d" % [marks,shields,shield_max]
+	else:
+		treasury.text = "Vistierie: %d monede" % int(village.get("coins",0))
 	treasury.add_theme_font_size_override("font_size",24)
 	treasury.add_theme_color_override("font_color",Color("#ffd35a"))
 	info.add_child(treasury)
 	var go := Button.new()
-	go.text = "JEFUIEȘTE"
+	go.text = "ATACĂ" if mode == "attack" else "JEFUIEȘTE"
 	go.custom_minimum_size = Vector2(170,72)
 	go.add_theme_font_size_override("font_size",26)
 	var green := StyleBoxFlat.new()

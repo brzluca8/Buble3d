@@ -224,8 +224,9 @@ func board() -> void:
 	if map.raid_active():
 		await create_timer(2.0).timeout
 	g.prepare_action("attack",1)
+	g.choose_action_village(str(g.action_candidates()[0].id))
 	map.open_raid()
-	check(map.raid_screen.kind == "attack" and map.raid_stage.active and not map.heist.active(),"ATAC: neschimbat (ecranul său)")
+	check(map.raid_screen.kind == "attack" and map.raid_stage.active and not map.heist.active(),"ATAC: ecranul lui (Pongo, din 4.7.4), nu jaful")
 	map.raid_screen.later_requested.emit()
 	g.cancel_action()
 	# Restart after the pull (spin saved, not paid): the same reels, paid once.

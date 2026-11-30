@@ -244,12 +244,14 @@ func scene_flow() -> void:
 	# Cameos: events, no duplicates, self-cleaning, and nothing saved.
 	var snapshot: Dictionary = map.game.state.duplicate(true)
 	var events := []
+	# Etapa 4.7.4: the upgrade cameo is the Meshy Pongo of the village patrol (one Pongo, not a second one).
 	var pongo: Node = map.pongo_cameo(2)
 	check(pongo != null and map.pongo_cameo(2) == null,"Un singur Pongo odată")
 	pongo.event.connect(func(name: String, _at: Vector3) -> void: events.append(name))
-	await create_timer(2.8).timeout
-	check(events == ["hit","hit","big_hit","cheer"],"Pongo: două lovituri, lovitura prea tare, bucurie: %s" % str(events))
-	check(not is_instance_valid(pongo),"Pongo dispare singur")
+	await create_timer(22.0).timeout
+	var impacts := events.count("impact")
+	check(impacts == 3 and events.has("victory_jump"),"Pongo: trei lovituri (ultima prea tare) și bucurie: %s" % str(events))
+	check(is_instance_valid(pongo) and not map.patrol.working and map.patrol.pongo == pongo,"Pongo își continuă plimbarea (aceeași instanță)")
 	var pufi: Node = map.pufi_cameo()
 	check(pufi != null,"Pufi apare")
 	await create_timer(2.6).timeout

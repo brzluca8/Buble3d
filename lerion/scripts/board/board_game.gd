@@ -12,6 +12,8 @@ const LerikModel := preload("res://scripts/characters/lerik_model.gd")
 const PufiScene := preload("res://scenes/characters/pufi.tscn")
 const PufiFlight := preload("res://scripts/characters/pufi_flight_controller.gd")
 const HeistDirector := preload("res://scripts/heist/heist_director.gd")
+const PongoPatrol := preload("res://scripts/characters/pongo_patrol.gd")
+const AttackFlow := preload("res://scripts/attack/attack_flow.gd")
 ## Etapa 4.7.2: Pufi's size on the board (the model is 1.7 m; the castle is 8.7 m tall).
 const PUFI_SCALE := 1.1
 const EnvironmentLife := preload("res://scripts/board/environment_life.gd")
@@ -78,6 +80,10 @@ var rare_joy := false
 var pufi_flight: PufiFlight
 ## Etapa 4.7.3: Pufi's heist (choose a village, fly there, the slot room, fly back).
 var heist: HeistDirector
+## Etapa 4.7.4: Pongo (Meshy) wandering through the village; lent to the attack.
+var patrol: PongoPatrol
+## Etapa 4.7.4: the choice of the attacked village and the transition (the village itself is raid_stage).
+var attack_flow: AttackFlow
 
 
 func _open_game() -> RefCounted:
@@ -131,6 +137,10 @@ func _connect_mode() -> void:
 	life.setup(village,$Ambient,$Castel,$Fantana,[$Vegetatie,$Gradina])
 	life.configure(hud.prefs.quality,hud.prefs.reduced)
 	_add_ambient_pufi()
+	patrol = PongoPatrol.new()
+	patrol.name = "PatrulaPongo"
+	add_child(patrol)
+	patrol.setup(self)
 	heist = HeistDirector.new()
 	heist.name = "JafulLuiPufi"
 	add_child(heist)
@@ -198,6 +208,12 @@ func _connect_mode() -> void:
 	raid_screen.skip_requested.connect(func() -> void: raid_stage.skip())
 	raid_screen.speed_changed.connect(func(value: float) -> void: raid_stage.set_speed(value))
 	raid_screen.done_requested.connect(_raid_done)
+	attack_flow = AttackFlow.new()
+	attack_flow.name = "AlegereaSatuluiDeAtac"
+	add_child(attack_flow)
+	attack_flow.setup(self)
+	attack_flow.chosen_village.connect(_open_attack_village)
+	attack_flow.later.connect(_attack_later)
 	game.start_scheduled_events()
 	game.close_expired_events()
 	_sync_crystal()
@@ -383,16 +399,16 @@ func _finish() -> void:
 		hud.show_landing(text,camera,pawn.global_position + Vector3.UP * 2.13,key)
 
 
-## Attack (Pufi) and heist (Pongo) tiles (Etapa 4.7): the roll already saved the pending action with
-## its multiplier and its fictional village; after a short beat the opposing village opens.
+## Attack (Pongo, from 4.7.4) and heist (Pufi, from 4.7.3) tiles: the roll already saved the pending action
+## with its multiplier and its offered fictional villages; after a short beat the choice of village opens.
 func _action_tile(landing: Dictionary) -> void:
 	var attack: bool = landing.action == "attack"
 	sounds.play_event("crystal_pulse" if attack else "click")
 	var pending: Dictionary = game.pending_action()
 	var where := str(game.action_village().get("name",""))
-	var text := ("ATAC · x%d\nPufi zboară spre %s" % [int(pending.get("multiplier",1)),where]) if attack else ("JAF · x%d\nPufi pleacă la jaf" % int(pending.get("multiplier",1)))
+	var text := ("ATAC · x%d\nPongo pornește cu ciocanul uriaș" % int(pending.get("multiplier",1))) if attack else ("JAF · x%d\nPufi pleacă la jaf" % int(pending.get("multiplier",1)))
 	hud.show_landing(text,camera,pawn.global_position + Vector3.UP*2.13,"")
-	hud.react("pufi","La atac!" if attack else "La jaf!")
+	hud.react("pongo" if attack else "pufi","La atac!" if attack else "La jaf!")
 	get_tree().create_timer(1.1 if not hud.prefs.reduced else 0.4).timeout.connect(func() -> void:
 		if is_inside_tree() and not game.busy:
 			open_raid())
@@ -432,6 +448,9 @@ func _refresh() -> void:
 	if raid_stage != null and raid_stage.active and raid_screen.phase == "select" and game.pending_action().is_empty():
 		# The pending action disappeared outside the screen (DEBUG cancel / reset): leave the village.
 		_leave_raid()
+	elif attack_flow != null and attack_flow.picker.visible and game.pending_action().is_empty():
+		attack_flow.close()
+		_raid_hud(false)
 	if raid_stage == null or not raid_stage.active:
 		var hurt: Array = game.state.get("damage",[0,0,0,0,0,0])
 		if marked_damage != hurt:
@@ -993,12 +1012,13 @@ func spawn_cameo(who: String, clip: String, at: Vector3, look: Vector3, size := 
 	return cameo
 
 
-## Pongo hammers next to the building he just upgraded, overdoes the last hit and cheers.
+## Pongo (Meshy) goes to the building he just upgraded, hammers beside it twice, overdoes the last
+## blow and cheers (Etapa 4.7.4: the same Pongo that wanders through the village; nothing when he is busy).
 func pongo_cameo(slot: int) -> Node:
-	var model: Node3D = village.models[slot]
-	var base := model.global_position
-	var side := -signf(base.x) if absf(base.x) > 0.1 else 1.0
-	return spawn_cameo("pongo","pongo_build",base + Vector3(side*1.15,0.02,0.95),camera.global_position,1.1)
+	if patrol == null or patrol.is_suspended() or patrol.working or not polish.special_active():
+		return null
+	patrol.work_at(slot)
+	return patrol.pongo if patrol.working else null
 
 
 ## Pufi flies in beside Lerik, sneezes magic bubbles; Lerik jumps back in surprise.
@@ -1097,7 +1117,7 @@ func debug_dice() -> void:
 # The save decides everything (resolve_action) before any effect; this side only presents the receipt.
 
 func raid_active() -> bool:
-	return (raid_stage != null and raid_stage.active) or (heist != null and heist.active())
+	return (raid_stage != null and raid_stage.active) or (heist != null and heist.active()) or (attack_flow != null and attack_flow.active())
 
 
 func _raid_hud(on: bool) -> void:
@@ -1119,15 +1139,33 @@ func open_raid() -> void:
 		_deselect()
 		heist.begin()
 		return
-	var target: Dictionary = game.action_village()
-	if target.is_empty():
-		return
 	_deselect()
+	# Etapa 4.7.4: the attack first offers three villages; the village opens once one is chosen.
+	if not game.action_chosen():
+		_raid_hud(true)
+		attack_flow.speed = 1.6 if hud.prefs.reduced else 1.0
+		attack_flow.begin()
+		return
+	_open_attack_village()
+
+
+## The chosen village opens (selection of a building: the buildings that can be hit glow).
+func _open_attack_village() -> void:
+	var target: Dictionary = game.action_village()
+	if target.is_empty() or game.pending_action().is_empty():
+		_raid_hud(false)
+		return
 	_raid_hud(true)
 	raid_stage.enter(target,str(game.pending_action().kind))
 	raid_screen.open(game)
 	sounds.play_event("crystal_pulse")
 	message.text = str(target.name)
+
+
+func _attack_later() -> void:
+	_raid_hud(false)
+	message.text = "Pongo așteaptă: apasă ATACĂ"
+	_refresh()
 
 
 func _raid_tap(screen_point: Vector2) -> void:
@@ -1176,10 +1214,11 @@ func _raid_done(id: int) -> void:
 func _raid_later() -> void:
 	var attack: bool = str(game.pending_action().get("kind","attack")) == "attack"
 	_leave_raid()
-	message.text = "Pufi așteaptă: apasă ATACĂ" if attack else "Pufi așteaptă: apasă JEFUIEȘTE"
+	message.text = "Pongo așteaptă: apasă ATACĂ" if attack else "Pufi așteaptă: apasă JEFUIEȘTE"
 
 
 func _leave_raid() -> void:
+	attack_flow.close()
 	raid_stage.exit(game.state)
 	raid_screen.close()
 	_raid_hud(false)
@@ -1203,6 +1242,7 @@ func _recover_raid() -> void:
 		_raid_hud(true)
 		if not target.is_empty():
 			raid_stage.enter(target,str(done.kind))
+			raid_stage.glow.hide_marks()
 		raid_screen.show_result(done)
 		message.text = "Rezultat recuperat · %s" % str(done.village_name)
 		return

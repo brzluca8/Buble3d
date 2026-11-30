@@ -9,6 +9,9 @@ signal finished(receipt: Dictionary)
 signal impact(receipt: Dictionary)
 
 const Cameo := preload("res://scripts/board/cameo.gd")
+const PongoAttack := preload("res://scripts/attack/pongo_attack.gd")
+const AttackEffects := preload("res://scripts/attack/attack_effects.gd")
+const BuildingGlow := preload("res://scripts/attack/building_glow.gd")
 const TINTS := [Color(1.0,1.0,1.0), Color(1.0,0.93,0.86), Color(0.9,0.97,1.0), Color(0.96,0.9,1.0), Color(0.92,1.0,0.9), Color(1.0,0.9,0.92)]
 const BANNERS := [Color("#ffd35a"), Color("#ff9f6a"), Color("#7fd6ff"), Color("#c49cff"), Color("#8fe39a"), Color("#ff8fae")]
 
@@ -33,6 +36,12 @@ var hole: MeshInstance3D
 var hidden_nodes: Array[Node3D] = []
 var impacted := false
 var rest_positions: Array[Vector3] = []
+var rest_scales: Array[Vector3] = []
+## Etapa 4.7.4: the attack is Pongo's (the lent village patrol Pongo) and has its own effects and glow.
+var effects: Node3D
+var glow: Node3D
+var attack: Node
+var pongo: Node3D
 
 
 func setup(owner_map: Node3D) -> void:
@@ -86,6 +95,19 @@ func setup(owner_map: Node3D) -> void:
 	add_child(marker)
 	for model: Node3D in village.models:
 		rest_positions.append(model.position)
+		rest_scales.append(model.scale)
+	effects = AttackEffects.new()
+	add_child(effects)
+	effects.setup(map)
+	glow = BuildingGlow.new()
+	add_child(glow)
+	glow.setup(village)
+	attack = PongoAttack.new()
+	attack.name = "AtaculLuiPongo"
+	add_child(attack)
+	attack.impact.connect(func(confirmed: Dictionary) -> void: impact.emit(confirmed))
+	attack.finished.connect(_on_attack_finished)
+	attack.set_process(false)
 	set_process(false)
 
 
@@ -117,6 +139,14 @@ func enter(village_state: Dictionary, action_kind: String) -> void:
 	show_shields(int(target.shields))
 	marker.hide()
 	camera.occluders = map._building_bounds()
+	if kind == "attack":
+		# Pongo leaves his walk through our village (the same instance); the buildings that can be chosen glow.
+		pongo = map.patrol.take()
+		pongo.visible = false
+		var eligible := []
+		for slot in range(6):
+			eligible.append(map.game.action_block(target,kind,slot).is_empty())
+		glow.show_for(eligible)
 	overview()
 
 
@@ -135,6 +165,12 @@ func show_shields(count: int) -> void:
 
 
 func select(slot: int) -> void:
+	if kind == "attack":
+		glow.select(slot)
+		if slot >= 0:
+			var chosen: Node3D = village.models[slot]
+			polish.ring_burst(Vector3(chosen.global_position.x,0.3,chosen.global_position.z),Color("#ffe27a"),2.0,0.4)
+		return
 	if slot < 0:
 		marker.hide()
 		return
@@ -163,6 +199,14 @@ func play(confirmed: Dictionary, reduced := false) -> void:
 	toward.y = 0.0
 	toward = toward.normalized() if toward.length() > 0.01 else Vector3.BACK
 	var side := toward.cross(Vector3.UP).normalized()
+	if kind == "attack":
+		glow.hide_marks()
+		marker.hide()
+		attack.speed = speed
+		attack.setup(self,pongo,effects)
+		attack.start(receipt,reduced)
+		attack.set_process(true)
+		return
 	camera.frame_raid(base + Vector3.UP*0.7 + toward*1.2,10.5 if kind == "attack" else 9.0,40.0,camera.target_yaw)
 	cameo = Cameo.new()
 	cameo.name = "Raid_" + ("pufi" if kind == "attack" else "pongo")
@@ -181,6 +225,10 @@ func play(confirmed: Dictionary, reduced := false) -> void:
 
 func set_speed(value: float) -> void:
 	speed = value
+	if attack:
+		attack.speed = value
+	if effects:
+		effects.speed = value
 	if cameo and is_instance_valid(cameo):
 		cameo.speed = value
 	for tween in tweens:
@@ -397,6 +445,11 @@ func _jackpot_light(spot: Vector3) -> void:
 	glow.tween_callback(beam.queue_free)
 
 
+func _on_attack_finished(_confirmed: Dictionary) -> void:
+	if playing:
+		_end()
+
+
 func _cameo_done() -> void:
 	cameo = null
 	if playing:
@@ -412,6 +465,11 @@ func _end() -> void:
 ## Skip: stop everything and show the saved outcome immediately.
 func skip() -> void:
 	if not playing:
+		return
+	if kind == "attack":
+		attack.fast_forward()
+		if playing:
+			_end()
 		return
 	for tween in tweens:
 		if tween and tween.is_valid():
@@ -442,6 +500,16 @@ func _final_state() -> void:
 ## Puts the player's own village back exactly as saved.
 func exit(player_state: Dictionary) -> void:
 	skip()
+	if kind == "attack" and pongo != null:
+		glow.clear()
+		attack.stop()
+		effects.clear_all()
+		var model_at: Array[Vector3] = rest_positions
+		for i in range(village.models.size()):
+			village.models[i].position = model_at[i]
+			village.models[i].scale = rest_scales[i]
+		pongo = null
+		map.patrol.give_back()
 	active = false
 	receipt = {}
 	for child in fx.get_children():

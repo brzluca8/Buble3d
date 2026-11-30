@@ -461,6 +461,9 @@ func scene() -> void:
 	map._finish()
 	check(not g.pending_action().is_empty() and int(g.pending_action().multiplier) == 2,"Aterizare reală pe ATAC x2: acțiune salvată")
 	await create_timer(1.6).timeout
+	# Etapa 4.7.4: the attack first offers three villages (Pongo); the village opens once one is chosen.
+	check(map.raid_active() and map.attack_flow.picker.visible and map.attack_flow.picker.cards.size() == 3 and not map.hud.dock.visible,"Fereastra cu trei sate se deschide; butonul de aruncare ascuns")
+	await _pick_first(map)
 	check(map.raid_active() and map.raid_screen.phase == "select" and not map.hud.dock.visible,"Satul advers se deschide; butonul de aruncare ascuns")
 	check(not map.path.visible and not map.pawn.visible,"Traseul și Lerik se retrag din satul advers")
 	var village: Dictionary = g.action_village()
@@ -515,7 +518,9 @@ func scene() -> void:
 	map._refresh()
 	check(map.hud.roll_button.text.begins_with("ATACĂ") and not map.hud.roll_button.disabled,"Butonul principal: ATACĂ CU PUFI")
 	map._roll()
-	check(map.raid_active() and map.raid_screen.kind == "attack","Butonul redeschide atacul (nu aruncă)")
+	check(map.raid_active() and map.attack_flow.picker.visible,"Butonul redeschide atacul (nu aruncă): fereastra cu satele")
+	await _pick_first(map)
+	check(map.raid_active() and map.raid_screen.kind == "attack","Satul ales se deschide")
 	await process_frame
 	_no_overlap(map,"selecție")
 	map.raid_screen.later_requested.emit()
@@ -548,9 +553,10 @@ func scene() -> void:
 	# DEBUG cancel while the village is open closes it.
 	map.game.prepare_action("attack",1)
 	map.open_raid()
+	check(map.raid_active() and map.attack_flow.picker.visible,"Fereastra cu satele e deschisă")
 	map.game.cancel_action()
 	map._refresh()
-	check(not map.raid_active(),"Anulare DEBUG: satul advers se închide")
+	check(not map.raid_active(),"Anulare DEBUG: fereastra și satul advers se închid")
 	# DEBUG page «Atac și jaf»: every instant test runs the real transactions and reports ✔.
 	var panel = map.get_node("DeveloperPanel")
 	check(panel.pages.size() == 12 and is_instance_valid(panel.raid_status),"Pagina DEBUG «Atac și jaf»")
@@ -576,6 +582,13 @@ func scene() -> void:
 	check(not plain.has_method("force_heist") and not plain.has_method("cancel_action"),"Profilul normal nu are forțări sau anulări")
 	map.free()
 	await process_frame
+
+
+## Chooses the first of the three offered villages in the window and waits for the transition.
+func _pick_first(map: Node) -> void:
+	var id := str(map.game.action_candidates()[0].id)
+	map.attack_flow.picker.chosen.emit(id)
+	await create_timer(1.3).timeout
 
 
 func _no_overlap(map: Node, phase: String) -> void:

@@ -1210,7 +1210,7 @@ func _exit_tree() -> void:
 # Every test uses the real transactions on the DEBUG profile. Forced results exist only here.
 
 func _raids(col: Node) -> void:
-	label(col,"ATAC (Pufi) și JAF (din Etapa 4.7.3: Pufi, castelul și slotul cu trei tamburi) pe sate FICTIVE locale. Rezultatele forțate există numai în profilul DEBUG; în Release panoul nu există.")
+	label(col,"ATAC (Pongo, din Etapa 4.7.4: ciocanul uriaș) și JAF (Pufi, din 4.7.3: castelul și slotul cu trei tamburi) pe sate FICTIVE locale. Rezultatele forțate există numai în profilul DEBUG; în Release panoul nu există.")
 	raid_status = label(col,"")
 	raid_status.add_theme_color_override("font_color",Color("#b7f5e8"))
 	label(col,"Multiplicator pentru testele de mai jos")
@@ -1267,6 +1267,12 @@ func _raids(col: Node) -> void:
 			["Interiorul (slot)","slot"],["Ieșirea și întoarcerea","exit"]]:
 		button(phases,item[0],_heist_phase.bind(item[1]))
 	button(phases,"Închidere după tragere + reluare",_heist_restart_after_pull)
+	label(col,"ATAC cu Pongo · faze direct (pregătește un atac real x multiplicatorul de mai sus, pe primul sat oferit)")
+	var pongo_row := flow(col)
+	for item in [["Patrula lui Pongo","patrol"],["Alegerea adversarului","picker"],["Satul adversarului","village"],["Selecția clădirii","select"],
+			["Atac reușit","hit"],["Atac blocat de scut","blocked"],["Reacția de amețeală","dizzy"],["Atac asupra Minei","mine"],
+			["Clădire cu 2 avarii","two"],["Întoarcerea în sat","back"],["Continuă jocul","play"]]:
+		button(pongo_row,item[0],_pongo_phase.bind(item[1]))
 	label(col,"Teste instant pe tranzacțiile reale (fără animație)")
 	var tests := [["Atac blocat",_test_attack.bind("blocked")],["Atac reușit",_test_attack.bind("damaged")],
 		["Mina protejată",_test_mine.bind(false)],["Mina deblocată",_test_mine.bind(true)],["Clădire cu 2 avarii",_test_two_damages],
@@ -1347,6 +1353,66 @@ func _raid_prepare(kind: String) -> bool:
 		confirm(false,"Pregătire refuzată: %s" % g.last_refusal)
 		return false
 	return true
+
+
+## Etapa 4.7.4: Pongo's attack, step by step on the DEBUG profile. Each button prepares a REAL attack (one
+## roll on its tile, saved), sets the first offered village as the test needs it and goes to `step`.
+func _pongo_phase(step: String) -> void:
+	var g = map.game
+	match step:
+		"patrol":
+			var d: Dictionary = map.patrol.debug_state()
+			confirm(true,"Pongo: %s (%s) la (%.1f, %.1f) · %d celule accesibile · %d locuri de privit clădirile · %s" % [str(d.state),str(map.patrol.pongo.action),
+				float(d.position.x),float(d.position.z),int(d.reachable),map.patrol.building_spots.size(),"împrumutat atacului" if map.patrol.is_suspended() else "se plimbă"])
+			return
+		"back":
+			if map.raid_stage.active or map.attack_flow.active():
+				map._raid_later()
+				confirm(true,"Înapoi în satul tău: Pongo reia plimbarea, camera revine, acțiunea rămâne salvată.")
+			else:
+				confirm(false,"Nu e deschis niciun sat advers.")
+			return
+		"play":
+			close_panel()
+			return
+	if not _raid_prepare("attack"):
+		return
+	var id := str(g.action_candidates()[0].id)
+	if step == "picker":
+		sync_map()
+		close_panel()
+		map.open_raid()
+		return
+	g.choose_action_village(id)
+	var slot := 0
+	match step:
+		"hit", "village", "select":
+			g.set_village(id,"shields",0)
+			slot = int(g.action_targets(g.action_village(),"attack")[0])
+		"blocked", "dizzy":
+			g.set_village(id,"shields",2)
+			slot = int(g.action_targets(g.action_village(),"attack")[0])
+		"mine":
+			g.set_village(id,"shields",0)
+			slot = g.building_slot("left_top")
+			g.set_village(id,"level",1,slot)
+			for other in range(6):
+				if other != slot:
+					g.set_village(id,"level",maxi(1,int(g.action_village().levels[other])),other)
+					g.set_village(id,"damage",1,other)
+			g.set_village(id,"damage",0,slot)
+		"two":
+			g.set_village(id,"shields",0)
+			slot = int(g.action_targets(g.action_village(),"attack")[0])
+			g.set_village(id,"damage",1,slot)
+	sync_map()
+	close_panel()
+	map.open_raid()
+	if step == "village":
+		return
+	map.raid_screen.choose(slot)
+	if step != "select":
+		map.raid_screen._confirm()
 
 
 ## Etapa 4.7.3: prepares a real heist and starts Pufi's sequence directly at `step`.
@@ -1517,6 +1583,7 @@ func _test_restart() -> void:
 func _test_interrupt() -> void:
 	if not _raid_prepare("attack"):
 		return
+	map.game.choose_action_village(str(map.game.action_candidates()[0].id))
 	sync_map()
 	close_panel()
 	map.open_raid()
