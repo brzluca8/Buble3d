@@ -1,5 +1,5 @@
 """Read-only Binance spot triangular arbitrage paper trader."""
-import argparse, concurrent.futures, csv, gzip, json, logging, sqlite3, time, urllib.request
+import argparse, collections, concurrent.futures, csv, gzip, http.client, json, logging, sqlite3, time, urllib.request
 from decimal import Decimal as D
 from pathlib import Path
 from urllib.parse import urlencode
@@ -9,13 +9,18 @@ import threading
 ROOT=Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / 'config.json'
 C = json.loads((CONFIG_PATH if CONFIG_PATH.exists() else ROOT / 'config.default.json').read_text())
-DB=ROOT/'paper_v3.sqlite3'
+DB=ROOT/'paper_v4.sqlite3'
 from fees import Reader, rates, bnb_multiplier, FeeError
-from settlement import FeePolicy, MissingQuote, balance, book_fill, charge, floor, net_eur
+from settlement import FeePolicy, MissingQuote, balance, bnb_per_unit, book_fill, charge, floor, net_eur
 FEE_TABLE={}
 FEE_POLICIES={}
 FEE_EXPIRES=0
 FEED=None
+PROBE=None
+JOURNAL=None
+TOPUP_AFTER=0
+CENT=D('0.01')
+EIGHT=D('0.00000001')
 LOG=logging.getLogger('paper')
 ZERO=D(0)
 def d(x): return D(str(x))
@@ -26,14 +31,18 @@ def get(path, **params):
         raw=r.read()
         if r.headers.get('Content-Encoding','').lower()=='gzip': raw=gzip.decompress(raw)
         return json.loads(raw)
+SCHEMA="""CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY,v TEXT);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,ts REAL,kind TEXT,detail TEXT);
+CREATE TABLE IF NOT EXISTS equity(ts REAL,value REAL);
+CREATE TABLE IF NOT EXISTS opportunities(id INTEGER PRIMARY KEY,route TEXT,start REAL,end REAL,scans INTEGER,
+    max_top_bps REAL,max_book_bps REAL,book_amount_eur REAL,signaled INTEGER);
+CREATE TABLE IF NOT EXISTS scan_stats(hour INTEGER PRIMARY KEY,scans INTEGER,buckets TEXT,minutes TEXT);
+"""
 def connect():
     con=sqlite3.connect(DB,timeout=15)
     con.execute('PRAGMA journal_mode=WAL')
     con.execute('PRAGMA synchronous=NORMAL')
-    con.executescript("""CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY,v TEXT);
-    CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,ts REAL,kind TEXT,detail TEXT);
-    CREATE TABLE IF NOT EXISTS equity(ts REAL,value REAL);
-    """)
+    con.executescript(SCHEMA)
     return con
 def load(con):
     return {k:json.loads(v) for k,v in con.execute('SELECT k,v FROM state')}
@@ -116,8 +125,30 @@ def snapshot(edges,after=None):
             time.sleep(.025)
 def paths(m):
     return [('EUR',a,b,'EUR') for a in C['assets'] if a!='EUR' for b in C['assets'] if b not in ('EUR',a) and all(x in m for x in [('EUR',a),(a,b),(b,'EUR')])]
-def projected_end(path, markets, tickers, wallet, amount, books=None):
-    """Project three settlements on a private copy and include the value of BNB spent."""
+def dust_eur(before, after, markets, tickers):
+    """Value of coin left over by lot-size rounding: sold later or converted, so not worth 0."""
+    fraction = d(C.get('dust_value_fraction', 0))
+    total = ZERO
+    if fraction <= 0:
+        return total
+    for asset in set(before) | set(after):
+        extra = balance(after, asset) - balance(before, asset)
+        edge = markets.get((asset, 'EUR'))
+        ticker = tickers.get(edge[0]) if edge else None
+        if asset in ('EUR', 'BNB') or extra <= 0 or not ticker:
+            continue
+        try:
+            rate = fee_policy(*edge[:2]).full
+        except FeeError:
+            continue
+        price = d(ticker['askPrice' if edge[1] else 'bidPrice'])
+        if price > 0:
+            total += (extra / price if edge[1] else extra * price) * (1 - rate) * fraction
+    return total
+
+
+def route_gain(path, markets, tickers, wallet, amount, books=None):
+    """EUR change from settling path on a private copy: after spent BNB, with dust valued."""
     shadow = wallet.copy()
     value = amount
     try:
@@ -140,9 +171,24 @@ def projected_end(path, markets, tickers, wallet, amount, books=None):
             fee = charge(shadow, src, dst, used, gross, edge, fee_policy(symbol, buy), markets, tickers)
             book_fill(shadow, src, dst, used, fee)
             value = fee.received
-        return amount + net_eur(wallet, shadow, markets, tickers)
+        return net_eur(wallet, shadow, markets, tickers) + dust_eur(wallet, shadow, markets, tickers)
     except MissingQuote:
         return None
+
+
+def projected_end(path, markets, tickers, wallet, amount, books=None):
+    """EUR at the end of an EUR cycle that starts with amount."""
+    gain = route_gain(path, markets, tickers, wallet, amount, books)
+    return None if gain is None else amount + gain
+
+
+def ladder(amount):
+    """Cycle sizes to try against the depth: the full amount, then halves down to the minimum."""
+    sizes = []
+    while amount >= d(C['min_cycle_eur']) and len(sizes) < 4:
+        sizes.append(floor(amount, CENT))
+        amount /= 2
+    return sizes
 
 
 def rough(path, m, tickers, wallet=None, amount=D(1)):
@@ -186,29 +232,132 @@ def clip_bnb_residual(state):
         residuals['BNB'] = str(max(ZERO, min(available, d(residuals['BNB']))))
 
 
+def add_dust(pending, asset, qty):
+    """Remember the leftover this cycle created, so its result is measured like its estimate."""
+    dust = pending.setdefault('dust', {})
+    dust[asset] = str(d(dust.get(asset, 0)) + qty)
+
+
 def cycle_delta(pending, wallet, markets):
     before = {'EUR': pending['eur_before'], 'BNB': pending.get('bnb_before', '0')}
     result = {'cycle_eur_delta': str(balance(wallet, 'EUR') - balance(before, 'EUR'))}
     if 'bnb_before' in pending:
         try:
             prices = FEED.tickers() if FEED is not None else {}
-            result['cycle_net_eur_after_bnb'] = str(net_eur(before, wallet, markets, prices))
+            net = net_eur(before, wallet, markets, prices)
+            result['cycle_net_eur_after_bnb'] = str(net)
+            if pending.get('dust'):
+                dust = dust_eur({}, pending['dust'], markets, prices)
+                result['cycle_dust_eur'] = str(dust.quantize(EIGHT))
+                result['cycle_net_eur_with_dust'] = str((net + dust).quantize(EIGHT))
         except MissingQuote:
             result['cycle_net_eur_after_bnb'] = None
     return result
 
-def simulate_ioc(amount,edge,partial=True):
+class LatencyProbe:
+    """Round trip to the Binance order API from this device, on a kept-alive connection."""
+    def __init__(self, host='api.binance.com', every=30, keep=20):
+        self.host, self.every = host, every
+        self.samples = collections.deque(maxlen=keep)
+        self.lock = threading.Lock()
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def once(self, conn):
+        start = time.monotonic()
+        conn.request('GET', '/api/v3/ping', headers={'User-Agent': 'PaperArbitrage/1.0'})
+        response = conn.getresponse()
+        response.read()
+        if response.status != 200:
+            raise OSError(f'HTTP {response.status}')
+        return time.monotonic() - start
+
+    def loop(self):
+        conn = None
+        while True:
+            try:
+                if conn is None:
+                    conn = http.client.HTTPSConnection(self.host, timeout=10)
+                    self.once(conn)  # the TLS handshake is not part of an order's latency
+                rtt = self.once(conn)
+                with self.lock:
+                    self.samples.append(rtt)
+            except Exception as error:
+                LOG.info('latency probe: %s', error)
+                if conn is not None:
+                    conn.close()
+                conn = None
+            time.sleep(self.every)
+
+    def value(self):
+        with self.lock:
+            ordered = sorted(self.samples)
+        return ordered[int(len(ordered) * .75)] if len(ordered) >= 3 else None
+
+
+def latency():
+    """Seconds per order: the configured minimum or the measured 75th percentile, whichever is larger."""
+    minimum = C['latency_ms'] / 1000
+    measured = PROBE.value() if PROBE is not None else None
+    return max(minimum, measured) if measured else minimum
+
+
+def simulate_ioc(amount,edge,partial=True,band_bps=None,anchor=None):
     pre=snapshot([edge])[edge[0]]
     side='asks' if edge[1] else 'bids'
     if not pre[side]:raise RuntimeError('empty depth')
-    best=d(pre[side][0][0])
-    band=d(C['ioc_limit_bps'])/10000
+    # The first leg is priced from the book the signal saw, later legs from the current book.
+    best=d(anchor if anchor is not None else pre[side][0][0])
+    band=d(C['ioc_limit_bps'] if band_bps is None else band_bps)/10000
     cap=best*(1+band if edge[1] else 1-band)
-    arrival=time.monotonic()+C['latency_ms']/1000
-    time.sleep(C['latency_ms']/1000)
+    lag=latency()
+    arrival=time.monotonic()+lag
+    time.sleep(lag)
     book=snapshot([edge],after=arrival)[edge[0]]
     result=fill(amount,edge,book,partial=partial,limit_price=cap,gross=True)
     return result,cap,book
+def try_unwind(con, s, m, reason):
+    """Sell the coin held in the middle of a cycle for EUR. False if the exit cannot fill now."""
+    p, w = s['pending'], s['wallet']
+    a = p['path'][p['i']]
+    exit_edge = m.get((a, 'EUR'))
+    if not exit_edge:
+        return False
+    unwind, _, exit_book = simulate_ioc(d(p['amount']), exit_edge, partial=False)
+    if not unwind or exit_book['lastUpdateId'] <= s.get('used_books', {}).get(exit_edge[0], -1):
+        return False
+    used, gross = unwind
+    fee = settle_trade(w, a, 'EUR', unwind, exit_edge, m)
+    s.setdefault('used_books', {})[exit_edge[0]] = exit_book['lastUpdateId']
+    leftover = d(p['amount']) - used
+    if leftover > 0:
+        residuals = s.setdefault('residuals', {})
+        residuals[a] = str(d(residuals.get(a, 0)) + leftover)
+        add_dust(p, a, leftover)
+    s['pending'] = None
+    s['status'] = 'emergency exit'
+    clip_bnb_residual(s)
+    save(con, s, 'unwind', {'cycle': p['cycle'], 'asset': a, 'reason': reason, 'used': str(used),
+                            'received': str(fee.received), **fee.audit(gross), **cycle_delta(p, w, m)})
+    return True
+
+
+def exit_is_better(s, m):
+    """On fresh books, would selling the coin held now return more EUR than finishing the cycle?"""
+    p = s['pending']
+    route, amount = tuple(p['path'][p['i']:]), d(p['amount'])
+    exit_edge = m.get((route[0], 'EUR'))
+    if len(route) < 3 or not exit_edge:
+        return False
+    edges = [m[x, y] for x, y in zip(route, route[1:])]
+    books = snapshot(edges + [exit_edge])
+    prices = FEED.tickers()
+    finish = route_gain(route, m, prices, s['wallet'], amount, books)
+    leave = route_gain((route[0], 'EUR'), m, prices, s['wallet'], amount, books)
+    if leave is None:
+        return False
+    return finish is None or leave > finish
+
+
 def execute(con, s, m):
     p = s['pending']
     path, i, w = p['path'], p['i'], s['wallet']
@@ -216,34 +365,32 @@ def execute(con, s, m):
     edge = m.get((a, b))
     if not edge:
         raise RuntimeError('market unavailable; exposure retained')
-    matched, cap, book = simulate_ioc(d(p['amount']), edge)
+    if i == 1:
+        try:
+            leave = exit_is_better(s, m)
+        except FeeError:
+            raise
+        except RuntimeError as error:
+            LOG.info('exit check skipped: %s', error)
+            leave = False
+        if leave and try_unwind(con, s, m, 'exit cheaper than finishing'):
+            return
+    matched, cap, book = simulate_ioc(d(p['amount']), edge, band_bps=p.get('tolerance_bps'),
+                                      anchor=p.get('anchor') if i == 0 else None)
     if book['lastUpdateId'] <= s.get('used_books', {}).get(edge[0], -1):
         matched = None
     if not matched and i == 0:
         s['pending'] = None
         s['status'] = 'signal expired'
-        save(con, s, 'cancel', {'path': path, 'reason': 'first leg unavailable'})
+        save(con, s, 'cancel', {'path': path, 'cycle': p.get('cycle'), 'reason': 'first leg unavailable'})
         return
-    if not matched and (a, 'EUR') in m:
-        exit_edge = m[a, 'EUR']
-        unwind, _, exit_book = simulate_ioc(d(p['amount']), exit_edge, partial=False)
-        if unwind and exit_book['lastUpdateId'] > s.get('used_books', {}).get(exit_edge[0], -1):
-            used, gross = unwind
-            fee = settle_trade(w, a, 'EUR', unwind, exit_edge, m)
-            s.setdefault('used_books', {})[exit_edge[0]] = exit_book['lastUpdateId']
-            leftover = d(p['amount']) - used
-            if leftover > 0:
-                residuals = s.setdefault('residuals', {})
-                residuals[a] = str(d(residuals.get(a, 0)) + leftover)
-            s['pending'] = None
-            s['status'] = 'emergency exit'
-            clip_bnb_residual(s)
-            save(con, s, 'unwind', {'cycle': p['cycle'], 'asset': a, 'used': str(used),
-                                    'received': str(fee.received), **fee.audit(gross), **cycle_delta(p, w, m)})
-            return
+    if not matched and try_unwind(con, s, m, 'next leg unavailable'):
+        return
     if not matched:
-        s['status'] = 'exposure retained: unable to fill next leg'
-        save(con, s, 'blocked', {'path': path, 'leg': i})
+        blocked = 'exposure retained: unable to fill next leg'
+        if s['status'] != blocked:  # one event per episode, not one per retry
+            s['status'] = blocked
+            save(con, s, 'blocked', {'path': path, 'leg': i})
         return
     used, gross = matched
     fee = settle_trade(w, a, b, matched, edge, m)
@@ -258,6 +405,7 @@ def execute(con, s, m):
     if a != 'EUR' and residual > d(p.get('dust_threshold', '0')):
         residuals = s.setdefault('residuals', {})
         residuals[a] = str(d(residuals.get(a, 0)) + residual)
+        add_dust(p, a, residual)
     if p['i'] == 3:
         detail.update(cycle_delta(p, w, m))
         s['pending'] = None
@@ -268,6 +416,8 @@ def execute(con, s, m):
 
 def mark(s, m, tickers):
     shadow = s['wallet'].copy()
+    dust = ZERO
+    fraction = d(C.get('dust_value_fraction', 0))
     assets = [a for a in shadow if a not in ('EUR', 'BNB')] + ['BNB']
     for asset in assets:
         amount = balance(shadow, asset)
@@ -282,19 +432,196 @@ def mark(s, m, tickers):
             return None
         gross = amount / price if buy else amount * price
         if (gross if buy else amount) < edge[3] or (amount if buy else gross) < edge[5]:
+            # Below the exchange minimum: valued like dust in the cycle estimate.
+            dust += gross * (1 - fee_policy(sym, buy).full) * fraction
             continue
         try:
             fee = charge(shadow, asset, 'EUR', amount, gross, edge, fee_policy(sym, buy), m, tickers)
         except MissingQuote:
             return None
         book_fill(shadow, asset, 'EUR', amount, fee)
-    return balance(shadow, 'EUR')
+    return balance(shadow, 'EUR') + dust
+
+
+def bnb_value_eur(wallet, m, tickers):
+    qty = balance(wallet, 'BNB')
+    return qty / bnb_per_unit('EUR', m, tickers) if qty > 0 else ZERO
+
+
+def top_up_bnb(con, s, m, tickers):
+    """Keep a small BNB balance so commissions use the BNB rate, as a real account would."""
+    global TOPUP_AFTER
+    target, edge = d(C.get('bnb_reserve_eur', 0)), m.get(('EUR', 'BNB'))
+    if target <= 0 or not edge or not s.get('bnb_fee_pairs') or time.monotonic() < TOPUP_AFTER:
+        return False
+    try:
+        have = bnb_value_eur(s['wallet'], m, tickers)
+    except MissingQuote:
+        return False
+    if have >= d(C.get('bnb_topup_below_eur', 0)):
+        return False
+    amount = floor(min(target - have, balance(s['wallet'], 'EUR')), CENT)
+    result, _, book = simulate_ioc(amount, edge, partial=False) if amount > 0 else (None, None, None)
+    if not result or book['lastUpdateId'] <= s.get('used_books', {}).get(edge[0], -1):
+        TOPUP_AFTER = time.monotonic() + 60
+        return False
+    used, gross = result
+    fee = settle_trade(s['wallet'], 'EUR', 'BNB', result, edge, m)
+    s.setdefault('used_books', {})[edge[0]] = book['lastUpdateId']
+    save(con, s, 'bnb_topup', {'used': str(used), 'received': str(fee.received), **fee.audit(gross)})
+    return True
+
+
+def tick_stats(s, equity):
+    """Drawdown, traffic and latency figures for the dashboard, every equity sample."""
+    value = float(equity)
+    peak = max(float(s.get('equity_peak', C['initial_eur'])), value)
+    s.update(equity_last=value, equity_peak=peak,
+             max_drawdown_pct=max(float(s.get('max_drawdown_pct', 0)), (peak - value) / peak * 100))
+    now = time.time()
+    try:
+        total, _ = FEED.stats()
+        total = int(total)
+    except (AttributeError, TypeError, ValueError):
+        total = None
+    if total is not None:
+        prev = s.get('feed_sample')
+        if prev and total >= prev[1] and now > prev[0]:
+            s['feed_kbps'] = round((total - prev[1]) / 1024 / (now - prev[0]), 1)
+            s['feed_mb_total'] = round(s.get('feed_mb_total', 0) + (total - prev[1]) / 2**20, 2)
+        s['feed_sample'] = [now, total]
+    measured = PROBE.value() if PROBE is not None else None
+    s['rtt_ms'] = round(measured * 1000) if measured else None
+    s['latency_ms'] = round(latency() * 1000)
+
+
+BUCKETS = (-30, -20, -10, 0, 5, 10, 15, 25, 50)
+BUCKET_LABELS = [f'<{b}' for b in BUCKETS] + [f'>={BUCKETS[-1]}']
+
+
+def bucket(bps):
+    return next((f'<{b}' for b in BUCKETS if bps < b), BUCKET_LABELS[-1])
+
+
+class Journal:
+    """Each route whose net edge at the top of the book reaches journal_min_bps is one episode
+    (start, end, peak, edge after the depth check, signal). One histogram row per hour records
+    the best route of every scan and the minutes in which the bot was scanning."""
+    GRACE = 1.0
+
+    def __init__(self, con):
+        self.con, self.open, self.pending, self.flushed = con, {}, {}, time.time()
+        con.executescript(SCHEMA)
+
+    def observe(self, ranked, now):
+        h = self.pending.setdefault(int(now // 3600), {'scans': 0, 'buckets': {}, 'minutes': set()})
+        h['scans'] += 1
+        h['minutes'].add(int(now // 60))
+        if ranked:
+            key = bucket(float((ranked[0][0] - 1) * 10000))
+            h['buckets'][key] = h['buckets'].get(key, 0) + 1
+        seen = set()
+        for rate, path in ranked:
+            bps = float((rate - 1) * 10000)
+            if bps < float(C.get('journal_min_bps', 0)):
+                break
+            key = '>'.join(path)
+            seen.add(key)
+            e = self.open.setdefault(key, {'start': now, 'scans': 0, 'top': bps, 'book': None, 'amount': None, 'signaled': 0})
+            e.update(last=now, scans=e['scans'] + 1, top=max(e['top'], bps))
+        for key in [k for k, e in self.open.items() if k not in seen and now - e['last'] >= self.GRACE]:
+            self.close(key)
+        if now - self.flushed >= 60:
+            self.flush(now)
+
+    def book(self, path, bps, amount):
+        e = self.open.get('>'.join(path))
+        if e is not None and (e['book'] is None or bps > e['book']):
+            e['book'], e['amount'] = float(bps), float(amount)
+
+    def signaled(self, path):
+        e = self.open.get('>'.join(path))
+        if e is not None:
+            e['signaled'] = 1
+
+    def close(self, key):
+        e = self.open.pop(key)
+        with self.con:
+            self.con.execute('INSERT INTO opportunities(route,start,end,scans,max_top_bps,max_book_bps,book_amount_eur,signaled) '
+                             'VALUES (?,?,?,?,?,?,?,?)', (key, e['start'], e['last'], e['scans'], e['top'], e['book'], e['amount'], e['signaled']))
+
+    def flush(self, now=None):
+        with self.con:
+            for hour, h in self.pending.items():
+                row = self.con.execute('SELECT scans,buckets,minutes FROM scan_stats WHERE hour=?', (hour,)).fetchone()
+                scans, buckets, minutes = (row[0], json.loads(row[1]), set(json.loads(row[2]))) if row else (0, {}, set())
+                for k, v in h['buckets'].items():
+                    buckets[k] = buckets.get(k, 0) + v
+                self.con.execute('INSERT OR REPLACE INTO scan_stats VALUES (?,?,?,?)',
+                                 (hour, scans + h['scans'], json.dumps(buckets), json.dumps(sorted(minutes | h['minutes']))))
+        self.pending, self.flushed = {}, time.time() if now is None else now
+
+
+def summary(con, s, now=None):
+    """Opportunities, cycles and the checks to pass before trading real money."""
+    now = time.time() if now is None else now
+    days_total, threshold = C['days'], float(C['min_net_bps'])
+    start = s.get('start', now)
+    elapsed_days = max(0.0, (min(now, start + days_total * 86400) - start) / 86400) if s.get('verified_start') else 0.0
+    histogram, minutes = dict.fromkeys(BUCKET_LABELS, 0), 0
+    for buckets, mins in con.execute('SELECT buckets,minutes FROM scan_stats'):
+        for k, v in json.loads(buckets).items():
+            histogram[k] = histogram.get(k, 0) + v
+        minutes += len(json.loads(mins or '[]'))
+    coverage = min(1.0, minutes / (elapsed_days * 1440)) if elapsed_days > 0 else 0.0
+    days = [dict(zip(('day', 'episodes', 'top_ge_threshold', 'book_ge_threshold', 'signals', 'avg_seconds', 'max_top_bps'), row))
+            for row in con.execute("SELECT date(start,'unixepoch','localtime'),count(*),sum(max_top_bps>=?),"
+                                   "sum(coalesce(max_book_bps,-1e9)>=?),sum(signaled),avg(end-start),max(max_top_bps) "
+                                   "FROM opportunities GROUP BY 1 ORDER BY 1 DESC LIMIT 31", (threshold, threshold))]
+    estimates, cycles, cancels, topups = {}, [], 0, 0
+    for kind, detail in con.execute("SELECT kind,detail FROM events WHERE kind IN ('signal','fill','unwind','cancel','bnb_topup') ORDER BY id"):
+        e = json.loads(detail)
+        if kind == 'signal' and 'cycle' in e:
+            estimates[e['cycle']] = float(e['estimated_net_eur'])
+        elif kind == 'cancel':
+            cancels += 1
+        elif kind == 'bnb_topup':
+            topups += 1
+        elif kind == 'unwind' or e.get('leg') == 2:
+            net = e.get('cycle_net_eur_with_dust') or e.get('cycle_net_eur_after_bnb') or e.get('cycle_eur_delta')
+            if net is not None:
+                cycles.append({'net': float(net), 'estimated': estimates.get(e.get('cycle')), 'exit': kind == 'unwind'})
+    n = len(cycles)
+    exits = sum(c['exit'] for c in cycles)
+    paired = [c for c in cycles if c['estimated'] is not None]
+    estimated, realized = sum(c['estimated'] for c in paired), sum(c['net'] for c in paired)
+    equity = s.get('equity_last')
+    ret = (equity / C['initial_eur'] - 1) * 100 if equity else None
+    drawdown = float(s.get('max_drawdown_pct', 0))
+    ro = lambda value, digits=2: f'{value:.{digits}f}'.replace('.', ',')
+    checks = [
+        ('Testul a durat toată perioada', elapsed_days >= days_total, f'{ro(elapsed_days, 1)} din {days_total} zile'),
+        ('Botul a scanat cel puțin 90% din timp', coverage >= .9, f'{coverage * 100:.0f}%'),
+        ('Cel puțin 30 de cicluri', n >= 30, f'{n} cicluri'),
+        ('Capitalul final peste cel inițial', ret is not None and ret > 0, '—' if ret is None else f'{ret:+.2f}%'.replace('.', ',')),
+        ('Ciclurile au adus cel puțin jumătate din estimare', estimated > 0 and realized >= estimated / 2,
+         f'{realized:+.2f} € din {estimated:+.2f} € estimați'.replace('.', ',')),
+        ('Ieșiri de urgență în cel mult 20% din cicluri', n > 0 and exits / n <= .2, f'{exits} din {n}'),
+        ('Scăderea maximă de cel mult 2%', drawdown <= 2, f'{ro(drawdown)}%'),
+    ]
+    return {'elapsed_days': elapsed_days, 'coverage': coverage, 'histogram': histogram, 'days': days,
+            'cycles': n, 'emergency_exits': exits, 'cancelled_signals': cancels, 'bnb_topups': topups,
+            'cycle_net_eur': sum(c['net'] for c in cycles), 'estimated_eur': estimated, 'realized_eur': realized,
+            'return_pct': ret, 'max_drawdown_pct': drawdown,
+            'checks': [{'name': a, 'ok': bool(b), 'value': v} for a, b, v in checks],
+            'ready': all(b for _, b, _ in checks)}
 
 
 def run():
-    global FEED,FEE_TABLE,FEE_EXPIRES
+    global FEED,FEE_TABLE,FEE_EXPIRES,JOURNAL
     from feed import Feed
     con=connect();s=init(con);m={};refresh=0; last_equity=0; delay=1; last_save=0
+    journal=JOURNAL=Journal(con)
     if s['status'] in ('finished','risk stop'):return
     s['fees_current'] = False
     s['status'] = 'Aștept cheia HMAC pentru verificarea comisioanelor'
@@ -345,6 +672,7 @@ def run():
             if equity is not None and time.time()-last_equity>=10:
                 with con:con.execute('INSERT INTO equity VALUES (?,?)',(time.time(),float(equity)))
                 last_equity=time.time()
+                tick_stats(s,equity)
             if s['pending'] and s['pending']['i']==0 and (time.time()-s['start']>=C['days']*86400 or time.time()-s['pending'].get('signal_time',0)>C['signal_ttl_seconds']):
                 s['pending']=None;save(con,s,'cancel',{'reason':'test ended or signal stale'})
             elif s['pending']:
@@ -354,7 +682,7 @@ def run():
                 s['status']='risk stop';save(con,s);break
             else:
                 clip_bnb_residual(s)
-                residuals=s.get('residuals',{})
+                residuals=s.get('residuals',{});acted=False
                 for asset in list(residuals):
                     edge=m.get((asset,'EUR'));qty=d(residuals[asset])
                     if qty <= 0:continue
@@ -374,30 +702,49 @@ def run():
                     residuals[asset]=str(qty-used)
                     clip_bnb_residual(s)
                     save(con,s,'residual_exit',{'asset':asset,'used':str(used),'eur':str(fee.received), **fee.audit(gross)})
+                    acted=True
                 if time.time()-s['start']>=C['days']*86400:
                     final=mark(s,m,FEED.tickers())
                     if final is None:raise RuntimeError('final valuation unavailable')
                     with con:con.execute('INSERT INTO equity VALUES (?,?)',(time.time(),float(final)))
                     s['status']='finished';save(con,s);break
                 if equity is None:raise RuntimeError('valuation incomplete')
+                # One simulated order per poll: a residual exit or a BNB top-up, then the scan.
+                if not acted:top_up_bnb(con,s,m,tickers)
                 amount=min(d(C['max_cycle_eur']),d(s['wallet']['EUR']))
                 candidates = ((rough(p, m, tickers, s['wallet'], amount), p) for p in paths(m))
                 ranked = sorted((item for item in candidates if item[0] > 0), reverse=True)
+                journal.observe(ranked,time.time())
                 s['last_scan']=time.time();s['scans']+=1;s['best_bps']=float((ranked[0][0]-1)*10000) if ranked else None;s['status']='running'
                 threshold=1+d(C['min_net_bps'])/10000
                 for rate,p in ranked[:3]:
                     if rate<threshold or amount<d(C['min_cycle_eur']):break
                     edges=[m[a,b] for a,b in zip(p,p[1:])]
                     try:
-                        books=snapshot(edges)
-                        value=projected_end(p, m, FEED.tickers(), s['wallet'], amount, books)
+                        books=snapshot(edges);prices=FEED.tickers();options=[]
+                        for size in ladder(amount):
+                            value=projected_end(p, m, prices, s['wallet'], size, books)
+                            if value is not None:options.append((value-size,size,value))
                     except FeeError:raise
                     except RuntimeError as e:
                         LOG.info('candidate %s skipped: %s','>'.join(p),e);continue
-                    if value is not None and value>=amount*threshold:
-                        s['pending']={'path':p,'i':0,'amount':str(amount),'eur_before':s['wallet']['EUR'],
-                                      'bnb_before':str(balance(s['wallet'], 'BNB')),'cycle':time.time_ns(),'signal_time':time.time()}
-                        save(con,s,'signal',{'path':p,'estimated_net_eur':str(value-amount)})
+                    if options:
+                        top=max(options,key=lambda o:o[2]/o[1])
+                        journal.book(p,(top[2]/top[1]-1)*10000,top[1])
+                    viable=[o for o in options if o[2]>=o[1]*threshold]
+                    if viable:
+                        net,size,value=max(viable)
+                        net_bps=(value/size-1)*10000
+                        # Each leg may give up a third of the edge, so a filled cycle stays near break-even at worst.
+                        tolerance=min(d(C['ioc_limit_bps']),max(d(C['extra_slippage_bps'])+1,net_bps/3))
+                        anchor=books[edges[0][0]]['asks' if edges[0][1] else 'bids'][0][0]
+                        cycle=time.time_ns()
+                        s['pending']={'path':p,'i':0,'amount':str(size),'eur_before':s['wallet']['EUR'],
+                                      'bnb_before':str(balance(s['wallet'], 'BNB')),'cycle':cycle,'signal_time':time.time(),
+                                      'tolerance_bps':str(tolerance),'anchor':anchor}
+                        save(con,s,'signal',{'path':p,'cycle':cycle,'amount':str(size),'estimated_net_eur':str(net.quantize(EIGHT)),
+                                             'estimated_bps':float(net_bps),'tolerance_bps':float(tolerance)})
+                        journal.signaled(p)
                         last_save=time.time()
                         break
                 if time.time()-last_save>=1:
@@ -408,6 +755,9 @@ def run():
             retry_delay = max(60, getattr(e, 'retry_after', 0)) if isinstance(e, FeeError) else delay
             time.sleep(retry_delay)
             delay = min(60, delay * 2)
+    for key in list(journal.open):  # the test is over: record the episodes still open
+        journal.close(key)
+    journal.flush()
 def report():
     con=connect(); s=load(con)
     print(json.dumps(s,indent=2))
@@ -417,7 +767,9 @@ def report():
         for v in values:
             peak=max(peak,v);dd=max(dd,(peak-v)/peak)
         print(json.dumps({'estimated_equity_eur':values[-1],'return_pct':(values[-1]/C['initial_eur']-1)*100,'max_drawdown_pct':dd*100,'samples':len(values)},indent=2))
-    for name,query in [('events','SELECT * FROM events ORDER BY id'),('equity','SELECT * FROM equity ORDER BY ts')]:
+    print(json.dumps(summary(con,s),indent=2,ensure_ascii=False))
+    for name,query in [('events','SELECT * FROM events ORDER BY id'),('equity','SELECT * FROM equity ORDER BY ts'),
+                       ('opportunities','SELECT * FROM opportunities ORDER BY id')]:
         cur=con.execute(query)
         with (ROOT/(name+'.csv')).open('w',newline='') as f:
             writer=csv.writer(f);writer.writerow([c[0] for c in cur.description]);writer.writerows(cur)
@@ -430,7 +782,12 @@ def dashboard():
 
         def do_GET(self):
             if self.path=='/api':
-                con=connect(); s=load(con);s['equity']=con.execute('SELECT ts,value FROM equity ORDER BY ts DESC LIMIT 1440').fetchall()[::-1];s['recent']=con.execute('SELECT ts,kind,detail FROM events ORDER BY id DESC LIMIT 20').fetchall();con.close()
+                con=connect(); s=load(con)
+                first,last=con.execute('SELECT min(ts),max(ts) FROM equity').fetchone()
+                step=max(10,((last or 0)-(first or 0))/600)  # at most ~600 points for the whole test
+                s['equity']=con.execute('SELECT min(ts),avg(value) FROM equity GROUP BY CAST((ts-?)/? AS INTEGER) ORDER BY 1',(first or 0,step)).fetchall()
+                s['recent']=con.execute('SELECT ts,kind,detail FROM events ORDER BY id DESC LIMIT 20').fetchall()
+                s['summary']=summary(con,s);s['buckets']=BUCKET_LABELS;con.close()
                 s.pop('fee_identity',None);body=json.dumps(s).encode();typ='application/json'
             elif self.path=='/':
                 body=(ROOT/'dashboard.html').read_bytes();typ='text/html; charset=utf-8'
@@ -450,6 +807,11 @@ if __name__=='__main__':
         else:
             import fcntl
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        threading.Thread(target=dashboard,daemon=True).start();run()
+        PROBE=LatencyProbe()
+        threading.Thread(target=dashboard,daemon=True).start()
+        try:run()
+        except KeyboardInterrupt:
+            if JOURNAL is not None:JOURNAL.flush()
+            print('Oprit. Rulează python bot.py report pentru rezultate.')
     elif a.mode=='report':report()
     else:dashboard()

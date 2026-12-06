@@ -38,7 +38,9 @@ class BNB(unittest.TestCase):
         self.policy = FeePolicy(D('.001'), D('.00075'))
         table = {symbol: sample(symbol) for symbol in self.t}
         for name, value in [('FEE_TABLE', table), ('FEE_EXPIRES', time.monotonic()+300),
-                            ('FEE_POLICIES', {}), ('FEED', Mock())]:
+                            ('FEE_POLICIES', {}), ('FEED', Mock()),
+                            # V4 compares finishing with exiting before leg 2; test_v4 covers that step.
+                            ('exit_is_better', Mock(return_value=False))]:
             p = patch.object(bot, name, value)
             p.start()
             self.addCleanup(p.stop)

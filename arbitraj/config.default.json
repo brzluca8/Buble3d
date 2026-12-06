@@ -11,6 +11,7 @@
     "ADA",
     "DOGE",
     "USDC",
+    "USDT",
     "LINK",
     "AVAX"
   ],
@@ -22,11 +23,15 @@
   "max_request_seconds": 3,
   "max_snapshot_seconds": 1,
   "min_cycle_eur": 25,
-  "max_cycle_eur": 100,
+  "max_cycle_eur": 300,
   "max_loss_fraction": 0.05,
   "max_book_age_seconds": 0.75,
   "max_book_skew_seconds": 0.4,
   "ioc_limit_bps": 10,
   "signal_ttl_seconds": 1.5,
-  "fee_refresh_seconds": 900
+  "fee_refresh_seconds": 900,
+  "bnb_reserve_eur": 30,
+  "bnb_topup_below_eur": 10,
+  "dust_value_fraction": 0.9,
+  "journal_min_bps": 0
 }

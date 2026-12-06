@@ -1,10 +1,250 @@
-<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crypto Arbitrage Lab</title><style>body{background:#101827;color:#e9eef5;font:16px system-ui;max-width:1000px;margin:auto;padding:24px}section{background:#1d293b;padding:18px;border-radius:12px;margin:15px 0} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}small{color:#9eb1c9}strong{display:block;font-size:25px;margin-top:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}canvas{width:100%;height:220px}h1{margin-bottom:0}</style><h1>Crypto Arbitrage Lab</h1><p>SIMULARE V3.3 • Binance Spot • Nicio tranzacție reală</p><div class="grid"><section><small>Valoare estimată EUR</small><strong id="eq">—</strong></section><section><small>Profit / pierdere</small><strong id="pnl">—</strong></section><section><small>Cicluri finalizate</small><strong id="trades">—</strong></section><section><small>Scanări</small><strong id="scans">—</strong></section></div><section><small>Stare</small><p id="status">Conectare...</p><small>Portofel virtual și expunere</small><pre id="wallet"></pre></section><section><h2>Evoluția capitalului</h2><canvas id="chart" width="900" height="220"></canvas></section><section><h2>Ultimele evenimente</h2><pre id="events"></pre></section><script>
+<!doctype html>
+<html lang="ro">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crypto Arbitrage Lab V4</title>
+<style>
+.viz-root{color-scheme:dark;--plane:#0b0b0b;--surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;
+  --grid:#303030;--axis:#474747;--series-1:#338ced;--good:#0aac23;--critical:#dc3c3d;--ring:rgba(255,255,255,.10)}
+@media (prefers-color-scheme:light){.viz-root{color-scheme:light;--plane:#f9f9f9;--surface-1:#ffffff;--text-primary:#191919;
+  --text-secondary:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--series-1:#257de0;--good:#0aac23;--critical:#dc3c3d;--ring:rgba(11,11,11,.10)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--plane);color:var(--text-primary);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:auto;padding:16px}
+h1{font-size:22px;margin:4px 0 0}h2{font-size:16px;margin:0 0 4px}
+.sub{color:var(--text-secondary);margin:2px 0 12px;font-size:13px}
+.card{background:var(--surface-1);border:1px solid var(--ring);border-radius:12px;padding:14px 16px;margin:12px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
+.tile{background:var(--surface-1);border:1px solid var(--ring);border-radius:12px;padding:12px 14px}
+.tile small{color:var(--text-secondary);font-size:13px}.tile strong{display:block;font-size:24px;font-weight:600;margin-top:2px}
+.tile span{color:var(--text-secondary);font-size:12px}
+.hero{grid-column:1/-1}.hero strong{font-size:clamp(36px,11vw,48px);line-height:1.1;white-space:nowrap}
+.note{color:var(--text-secondary);font-size:13px;margin:6px 0 0}
+ul.checks{list-style:none;padding:0;margin:8px 0 0}
+ul.checks li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--grid)}
+ul.checks li .name{flex:1 1 14em}
+ul.checks li:first-child{border-top:0}
+.icon{font-weight:700;width:1.2em;text-align:center}.ok .icon{color:var(--good)}.no .icon{color:var(--critical)}
+.checks .val{margin-left:auto;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.verdict{font-weight:600;margin:4px 0 0}
+.hist{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;margin-top:10px;font-size:13px}
+.hist .lab{color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hist .track{position:relative;height:16px}
+.hist .bar{position:absolute;left:0;top:0;height:16px;background:var(--series-1);border-radius:0 4px 4px 0;min-width:0}
+.hist .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.hist .lab.cut{color:var(--text-primary);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 6px;border-top:1px solid var(--grid);white-space:nowrap}th{color:var(--text-secondary);font-weight:500;border-top:0}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+#chart{position:relative}#chart svg{display:block;width:100%;height:240px;touch-action:none}
+.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--ring);border-radius:8px;
+  padding:6px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:none;white-space:nowrap}
+.tip b{display:block;font-size:14px}.tip span{color:var(--text-secondary)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 0 0;color:var(--text-primary)}
+details summary{cursor:pointer;color:var(--text-secondary)}
+</style>
+<body class="viz-root">
+<main>
+<h1>Crypto Arbitrage Lab V4</h1>
+<p class="sub">SIMULARE V4.0 · Binance Spot · Nicio tranzacție reală · Se actualizează la 5 s</p>
+
+<div class="tiles">
+  <div class="tile hero"><small>Capital estimat</small><strong id="eq">—</strong><span id="pnl">—</span></div>
+  <div class="tile"><small>Cicluri finalizate</small><strong id="cycles">—</strong><span id="cyclesub">—</span></div>
+  <div class="tile"><small>Ziua testului</small><strong id="days">—</strong><span id="coverage">—</span></div>
+  <div class="tile"><small>Scanări</small><strong id="scans">—</strong><span id="best">—</span></div>
+</div>
+
+<section class="card">
+  <h2>Pot trece la bani reali?</h2>
+  <p class="verdict" id="verdict">—</p>
+  <ul class="checks" id="checks"></ul>
+  <p class="note">Toate criteriile trebuie îndeplinite la sfârșitul celor 30 de zile. Chiar și atunci, primul test real se face cu o sumă mică.</p>
+</section>
+
+<section class="card">
+  <h2>Cel mai bun semnal la fiecare scanare</h2>
+  <p class="note">Câștig net estimat după comisioane, la vârful cărții de ordine, pentru cea mai bună rută. Procent din toate scanările; pragul pentru un semnal este <span id="thr">—</span> bps.</p>
+  <div class="hist" id="hist" role="table" aria-label="Distribuția celui mai bun semnal"></div>
+</section>
+
+<section class="card">
+  <h2>Oportunități pe zile</h2>
+  <p class="note">O oportunitate este o rută cu câștig net ≥ <span id="jmin">0</span> bps după comisioane, urmărită până dispare. „Cu adâncime” verifică ruta pe cartea de ordine, cu volumul disponibil, alunecarea și mai multe mărimi de ciclu.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Zi</th><th>Total</th><th>≥ prag</th><th>≥ prag cu adâncime</th><th>Semnale</th><th>Durată medie</th><th>Maxim</th></tr></thead>
+    <tbody id="daysTable"><tr><td colspan="7">—</td></tr></tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>Evoluția capitalului estimat (€)</h2>
+  <div id="chart"><svg id="svg" aria-label="Capital estimat în timp"></svg><div class="tip" id="tip"></div></div>
+</section>
+
+<section class="card">
+  <h2>Stare</h2>
+  <p id="status">Conectare...</p>
+  <p class="note" id="net">—</p>
+  <details><summary>Portofel virtual și ciclu deschis</summary><pre id="wallet"></pre></details>
+  <details><summary>Ultimele evenimente</summary><pre id="events"></pre></details>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const nf = (v, d = 2) => v == null || Number.isNaN(v) ? '—' : Number(v).toLocaleString('ro-RO', {minimumFractionDigits: d, maximumFractionDigits: d});
+const signed = (v, d = 2) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v), d);
+const svgNS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const node = document.createElementNS(svgNS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
 function feeStatus(s) {
   if (!s.fees_verified_at) return 'NU';
-  const verifiedAt = s.fees_verified_at * 1000;
-  const fresh = s.fees_current === true && Date.now() < verifiedAt + s.config.fee_refresh_seconds * 1000;
-  const date = new Date(verifiedAt).toLocaleString();
-  return fresh ? 'DA · ' + s.fee_pairs + ' perechi · ' + date + ' · Tarif BNB disponibil pe ' + (s.bnb_fee_pairs ?? 0) + ' perechi' : 'în așteptare · ultima verificare ' + date;
+  const at = s.fees_verified_at * 1000;
+  const fresh = s.fees_current === true && Date.now() < at + s.config.fee_refresh_seconds * 1000;
+  const date = new Date(at).toLocaleString('ro-RO');
+  return fresh ? 'DA · ' + s.fee_pairs + ' perechi · ' + date + ' · tarif BNB pe ' + (s.bnb_fee_pairs ?? 0) + ' perechi'
+               : 'în așteptare · ultima verificare ' + date;
 }
-const el=id=>document.getElementById(id);async function refresh(){try{const r=await fetch('/api');if(!r.ok)throw Error(r.status);const s=await r.json(),v=s.equity||[],last=v.at(-1);el('eq').textContent=last?last[1].toFixed(2):'—';const base=s.config?.initial_eur??1000;el('pnl').textContent=last?(last[1]-base).toFixed(2)+' €':'—';el('trades').textContent=s.trades??0;el('scans').textContent=s.scans??0;el('status').textContent=(s.status||'Pornire')+' | Cel mai bun semnal brut după comision: '+(s.best_bps?.toFixed(2)??'—')+' bps | Comisioane verificate: '+feeStatus(s)+' | '+(s.verified_start?'Test început la '+new Date(s.start*1000).toLocaleString():'Testul de 30 de zile așteaptă prima verificare')+' | Ultima evaluare: '+(last?new Date(last[0]*1000).toLocaleString():'—');el('wallet').textContent=JSON.stringify({wallet:s.wallet,pending:s.pending},null,2);el('events').textContent=(s.recent||[]).map(e=>new Date(e[0]*1000).toLocaleString()+' '+e[1]+' '+e[2]).join('\n');const c=el('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(v.length){const a=Math.min(base-1,...v.map(z=>z[1])),b=Math.max(base+1,...v.map(z=>z[1]));x.strokeStyle='#4fd1b5';x.lineWidth=3;x.beginPath();v.forEach((z,i)=>{const px=10+i*880/Math.max(1,v.length-1),py=200-(z[1]-a)*180/(b-a);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();x.fillStyle='#b5c4d8';x.fillText(b.toFixed(2),10,12);x.fillText(a.toFixed(2),10,215)}}catch(e){el('status').textContent='Date indisponibile: '+e.message}}refresh();setInterval(refresh,5000);
-</script></html>
+function bucketName(labels, i) {
+  const n = x => x.replace('-', '−');
+  if (i === 0) return 'sub ' + n(labels[0].slice(1));
+  if (i === labels.length - 1) return '≥ ' + labels[i].slice(2);
+  return n(labels[i - 1].slice(1)) + ' … ' + n(labels[i].slice(1));
+}
+function renderHist(s, sum) {
+  const box = $('hist'), labels = s.buckets || [], h = sum.histogram || {};
+  const total = labels.reduce((a, k) => a + (h[k] || 0), 0);
+  const max = Math.max(1, ...labels.map(k => h[k] || 0));
+  const threshold = s.config.min_net_bps;
+  box.replaceChildren();
+  labels.forEach((k, i) => {
+    const count = h[k] || 0, pct = total ? count / total * 100 : 0;
+    const lab = document.createElement('div');
+    const lower = i === 0 ? -Infinity : parseFloat(labels[i - 1].slice(1));
+    lab.className = 'lab' + (lower >= threshold ? ' cut' : '');  // buckets that can produce a signal
+    lab.textContent = bucketName(labels, i) + ' bps';
+    const track = document.createElement('div'); track.className = 'track';
+    const bar = document.createElement('div'); bar.className = 'bar';
+    bar.style.width = (count / max * 100) + '%';
+    track.title = count.toLocaleString('ro-RO') + ' scanări';
+    track.appendChild(bar);
+    const num = document.createElement('div'); num.className = 'num';
+    num.textContent = total ? (pct < 0.1 && count ? '< 0,1' : nf(pct, 1)) + '%' : '—';
+    box.append(lab, track, num);
+  });
+  $('thr').textContent = threshold;
+}
+function renderDays(sum, s) {
+  const body = $('daysTable'); body.replaceChildren();
+  const rows = sum.days || [];
+  if (!rows.length) {
+    const tr = body.insertRow(), td = tr.insertCell(); td.colSpan = 7;
+    td.textContent = 'Nicio oportunitate peste ' + s.config.journal_min_bps + ' bps până acum.';
+    return;
+  }
+  for (const d of rows) {
+    const tr = body.insertRow();
+    [d.day.slice(8, 10) + '.' + d.day.slice(5, 7), d.episodes, d.top_ge_threshold, d.book_ge_threshold, d.signals,
+     nf(d.avg_seconds, 1) + ' s', nf(d.max_top_bps, 1) + ' bps'].forEach(v => { tr.insertCell().textContent = v; });
+  }
+}
+function renderChecks(sum) {
+  const list = $('checks'); list.replaceChildren();
+  for (const c of sum.checks || []) {
+    const li = document.createElement('li'); li.className = c.ok ? 'ok' : 'no';
+    const icon = document.createElement('span'); icon.className = 'icon'; icon.textContent = c.ok ? '✓' : '✗';
+    icon.setAttribute('aria-label', c.ok ? 'îndeplinit' : 'neîndeplinit');
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = c.name;
+    const val = document.createElement('span'); val.className = 'val'; val.textContent = c.value;
+    li.append(icon, name, val); list.appendChild(li);
+  }
+  $('verdict').textContent = sum.ready ? '✓ Da: criteriile sunt îndeplinite. Poți pregăti un test real mic.'
+                                       : '✗ Nu încă: ' + (sum.checks || []).filter(c => !c.ok).length + ' criterii neîndeplinite.';
+}
+let series = [], base = 1000;
+function renderChart() {
+  const svg = $('svg'); svg.replaceChildren();
+  const W = svg.clientWidth || 800, H = 240, L = 56, R = 12, T = 12, B = 26;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (series.length < 2) {
+    const t = el('text', {x: L, y: H / 2, fill: 'var(--text-secondary)', 'font-size': 13}, svg);
+    t.textContent = 'Primul punct apare după câteva secunde de date proaspete.';
+    return;
+  }
+  const xs = series.map(p => p[0]), ys = series.map(p => p[1]);
+  let lo = Math.min(base, ...ys), hi = Math.max(base, ...ys);
+  const pad = Math.max((hi - lo) * 0.1, 0.5); lo -= pad; hi += pad;
+  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].find(st => (hi - lo) / st <= 5) || 200;
+  const x = t => L + (t - xs[0]) / Math.max(1, xs.at(-1) - xs[0]) * (W - L - R);
+  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--grid)', 'stroke-width': 1}, svg);
+    const t = el('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end', fill: 'var(--text-secondary)', 'font-size': 11}, svg);
+    t.textContent = v.toLocaleString('ro-RO', {useGrouping: false, minimumFractionDigits: step < 1 ? 1 : 0, maximumFractionDigits: step < 1 ? 1 : 0});
+  }
+  el('line', {x1: L, x2: W - R, y1: y(base), y2: y(base), stroke: 'var(--axis)', 'stroke-width': 1}, svg);
+  const bl = el('text', {x: W - R, y: y(base) - 4, 'text-anchor': 'end', fill: 'var(--text-secondary)', 'font-size': 11}, svg);
+  bl.textContent = 'capital inițial ' + nf(base, 0) + ' €';
+  [xs[0], xs.at(-1)].forEach((t, i) => {
+    const label = el('text', {x: i ? W - R : L, y: H - 6, 'text-anchor': i ? 'end' : 'start', fill: 'var(--text-secondary)', 'font-size': 11}, svg);
+    label.textContent = new Date(t * 1000).toLocaleString('ro-RO', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  });
+  const pts = series.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
+  el('path', {d: `M${pts.join('L')}L${x(xs.at(-1))},${H - B}L${L},${H - B}Z`, fill: 'var(--series-1)', 'fill-opacity': .1}, svg);
+  el('path', {d: 'M' + pts.join('L'), fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}, svg);
+  const last = series.at(-1);
+  el('circle', {cx: x(last[0]), cy: y(last[1]), r: 4, fill: 'var(--series-1)', stroke: 'var(--surface-1)', 'stroke-width': 2}, svg);
+  const cross = el('line', {y1: T, y2: H - B, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden'}, svg);
+  const dot = el('circle', {r: 4, fill: 'var(--series-1)', stroke: 'var(--surface-1)', 'stroke-width': 2, visibility: 'hidden'}, svg);
+  const hit = el('rect', {x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent'}, svg);
+  const tip = $('tip');
+  hit.addEventListener('pointermove', ev => {
+    const box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * W / box.width;
+    let i = 0, best = Infinity;
+    series.forEach((p, j) => { const dx = Math.abs(x(p[0]) - px); if (dx < best) { best = dx; i = j; } });
+    const p = series[i];
+    cross.setAttribute('x1', x(p[0])); cross.setAttribute('x2', x(p[0])); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x(p[0])); dot.setAttribute('cy', y(p[1])); dot.setAttribute('visibility', 'visible');
+    tip.replaceChildren();
+    const b = document.createElement('b'); b.textContent = nf(p[1]) + ' €';
+    const span = document.createElement('span'); span.textContent = new Date(p[0] * 1000).toLocaleString('ro-RO');
+    tip.append(b, span); tip.style.display = 'block';
+    const left = x(p[0]) * box.width / W;
+    tip.style.left = Math.min(box.width - tip.offsetWidth, Math.max(0, left + 10)) + 'px'; tip.style.top = '8px';
+  });
+  hit.addEventListener('pointerleave', () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+}
+async function refresh() {
+  try {
+    const r = await fetch('/api'); if (!r.ok) throw Error(r.status);
+    const s = await r.json(), sum = s.summary || {};
+    base = s.config.initial_eur; series = s.equity || [];
+    const last = s.equity_last ?? (series.length ? series.at(-1)[1] : null);
+    $('eq').textContent = last == null ? '—' : nf(last) + ' €';
+    $('pnl').textContent = last == null ? 'Profit: —' : 'Profit: ' + signed(last - base) + ' € (' + signed((last / base - 1) * 100) + '%) · scădere maximă ' + nf(s.max_drawdown_pct ?? 0) + '%';
+    $('cycles').textContent = (s.trades ?? 0).toLocaleString('ro-RO');
+    $('cyclesub').textContent = 'ieșiri de urgență ' + (sum.emergency_exits ?? 0) + ' · rezultat ' + signed(sum.cycle_net_eur) + ' €';
+    $('days').textContent = s.verified_start ? nf(sum.elapsed_days, 1) + ' / ' + s.config.days : 'neînceput';
+    $('coverage').textContent = 'botul a scanat ' + nf((sum.coverage || 0) * 100, 0) + '% din timp';
+    $('scans').textContent = (s.scans ?? 0).toLocaleString('ro-RO');
+    $('best').textContent = 'acum: ' + (s.best_bps == null ? '—' : signed(s.best_bps) + ' bps');
+    $('jmin').textContent = s.config.journal_min_bps;
+    $('status').textContent = (s.status || 'Pornire') + ' · Comisioane verificate: ' + feeStatus(s) + ' · ' +
+      (s.verified_start ? 'Test început la ' + new Date(s.start * 1000).toLocaleString('ro-RO') : 'Testul așteaptă prima verificare a comisioanelor');
+    $('net').textContent = 'Latența folosită pe ordin: ' + (s.latency_ms ?? '—') + ' ms (măsurată, percentila 75: ' + (s.rtt_ms ?? '—') +
+      ' ms) · Flux de date: ' + nf(s.feed_kbps, 1) + ' KB/s, ' + nf(s.feed_mb_total, 0) + ' MB de la început';
+    $('wallet').textContent = JSON.stringify({wallet: s.wallet, residuals: s.residuals, pending: s.pending}, null, 2);
+    $('events').textContent = (s.recent || []).map(e => new Date(e[0] * 1000).toLocaleString('ro-RO') + ' ' + e[1] + ' ' + e[2]).join('\n');
+    renderChecks(sum); renderHist(s, sum); renderDays(sum, s); renderChart();
+  } catch (e) { $('status').textContent = 'Date indisponibile: ' + e.message; }
+}
+window.addEventListener('resize', renderChart);
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

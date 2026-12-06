@@ -1,46 +1,73 @@
-# Crypto Arbitrage Lab V3.3
+# Crypto Arbitrage Lab V4
 
-Simulator de arbitraj triunghiular pe Binance Spot. Un test nou pornește cu 1.000 EUR virtuali și zero BNB. Toate tranzacțiile și toate debitările de comisioane au loc în portofelul virtual. Cheia contului servește la citirea permisiunilor și a tarifelor.
+Simulator de arbitraj triunghiular pe Binance Spot. Testul durează 30 de zile cu 1.000 EUR virtuali și folosește cărțile de ordine reale, comisioanele reale ale contului tău și latența măsurată de pe dispozitivul pe care rulează. Nu se trimite niciun ordin. Scopul: să afli, înainte să depui bani, dacă strategia găsește oportunități care rezistă după comisioane, latență și adâncimea pieței.
 
-## Noutăți în V3.3
+## Ce este nou în V4
 
-Configurația și baza de date rămân compatibile cu V3.2. Poți actualiza peste un test în curs.
+- **Jurnal de oportunități.** Fiecare rută cu câștig net de cel puțin 0 bps după comisioane este urmărită de la apariție până la dispariție. Pentru fiecare se notează durata, câștigul maxim, câștigul după verificarea pe cartea de ordine și dacă a devenit semnal. Separat se ține histograma celui mai bun semnal la fiecare scanare.
+- **Criterii pentru bani reali.** Panoul și raportul arată, la final, dacă testul trece cele șapte criterii (secțiunea „După 30 de zile”).
+- **Latență măsurată.** Botul măsoară la 30 s durata unei cereri către `api.binance.com` și folosește percentila 75, dar nu mai puțin de 250 ms pe ordin.
+- **Rezervă BNB.** Când contul are activată plata comisioanelor în BNB, botul cumpără virtual 30 EUR în BNB, ca un cont real care plătește comisionul redus.
+- **Resturile nu mai valorează 0.** Cantitățile rămase din rotunjirea la pasul lotului sunt evaluate la 90% din valoarea de vânzare după comision. Altfel, la cicluri mici, rotunjirea bloca orice semnal.
+- **Mărimea ciclului.** Botul încearcă 300, 150, 75 și 37,50 EUR pe cartea de ordine și alege mărimea cu cel mai mare câștig care trece pragul.
+- **Limite de preț ancorate la semnal.** Primul ordin pornește de la prețul văzut la semnal. Fiecare schimb poate ceda cel mult o treime din câștigul estimat (minimum 3, maximum 10 bps).
+- **Ieșire mai ieftină.** Înainte de al doilea schimb, botul compară „termin ciclul” cu „vând acum în EUR” și alege varianta mai bună.
+- **USDT** a fost adăugat la monede. Panoul arată traficul fluxului de date.
 
-- Un rest de monedă care depășește minimul de valoare doar înainte de rotunjirea la pasul lotului nu mai blochează botul. În V3.2 motorul se oprea la „residual liquidation blocked” și nu mai scana.
-- O lichidare de rest care nu se execută se reîncearcă la următoarea scanare, fără pauza de eroare de până la 60 s.
-- La perechile inverse, de exemplu USDC → EUR pe EURUSDC, minimul de valoare se verifică în moneda corectă.
-- Verificarea comisioanelor are loc cu 60 s înainte de expirare și nu întrerupe un ciclu deschis cât timp tarifele sunt valabile. Lista de piețe nu se reîncarcă în mijlocul unui ciclu.
-- O carte de ordine întârziată la o rută candidată elimină doar ruta respectivă din scanarea curentă.
-- Baza de date scrie cu `synchronous=NORMAL`, iar contoarele de scanare se salvează cel mult o dată pe secundă. Semnalele și execuțiile se salvează imediat.
-- Lista de piețe se descarcă comprimat (gzip).
-- Panoul afișează profitul față de `initial_eur` din configurație.
+V4 pornește un test nou. Configurația diferă de V3, iar baza de date se numește `paper_v4.sqlite3`. Testul V3 rămâne neatins în directorul lui.
 
-Arhiva V3.3 conține fișierele direct, fără director. Arhiva V3.2 încărcată conținea directorul `arbitraj_v32/`, iar comanda de mai jos o extrage atunci într-un subdirector și pornește în continuare versiunea veche. După actualizare, panoul trebuie să afișeze „SIMULARE V3.3”.
+## Înainte de pornire
 
-## Actualizarea în Termux
+1. **Cheie Binance doar pentru citire.** Creează o cheie API HMAC cu „Enable Reading” și nimic altceva. Botul refuză cheile cu drept de tranzacționare, transfer sau retragere.
+2. **Comision în BNB.** În Binance, activează „Folosește BNB pentru a plăti comisioanele” dacă vrei să testezi cu reducere, așa cum vei tranzacționa real. Botul citește această setare din cont.
+3. **Telefonul.** Lasă-l la încărcat, pe Wi-Fi: fluxul de date poate depăși câteva sute de MB pe oră. Rulează `termux-wake-lock`. Dezactivează optimizarea bateriei pentru Termux. Orele în care botul nu rulează intră în cele 30 de zile și scad acoperirea.
+4. **Locul.** Rulează testul pe dispozitivul de pe care vei tranzacționa real, pentru că latența măsurată acolo intră în rezultat.
 
-Salvează arhiva în Descărcări. În sesiunea botului apasă CTRL + C, apoi rulează comenzile.
+## Instalare
 
-```sh
-cd ~/crypto_arbitrage_v3 && \
-python -m zipfile -e ~/storage/downloads/arbitraj_v33.zip . && \
-python bot.py run
-```
-
-Pachetul folosește portofelul, istoricul și data de început din baza existentă `paper_v3.sqlite3`. Un `config.json` existent are prioritate asupra configurației livrate în `config.default.json`. Motorul verifică dacă setările corespund testului înregistrat.
-
-La o instalare nouă ai nevoie de Python 3.10 sau mai recent. În Termux, acordă acces la Descărcări prin `termux-setup-storage`. Creează directorul și instalează dependențele în el.
+Ai nevoie de Python 3.10 sau mai recent. În Termux, acordă acces la Descărcări prin `termux-setup-storage`, salvează `arbitraj_v4.zip` în Descărcări și rulează:
 
 ```sh
-mkdir -p ~/crypto_arbitrage_v3 && cd ~/crypto_arbitrage_v3 && \
-python -m zipfile -e ~/storage/downloads/arbitraj_v33.zip . && \
+mkdir -p ~/crypto_arbitrage_v4 && cd ~/crypto_arbitrage_v4 && \
+python -m zipfile -e ~/storage/downloads/arbitraj_v4.zip . && \
 python -m pip install --target . -r requirements.txt && \
+termux-wake-lock && \
 python bot.py run
 ```
 
-Introdu în terminal cheia Binance HMAC cu permisiunea Enable Reading și secretul ei. Folosește o cheie exclusiv de citire. Programul ascunde caracterele la tastare și păstrează valorile în memorie. Pentru o instalare automatizată acceptă și `BINANCE_READ_KEY` și `BINANCE_READ_SECRET`.
+Introdu cheia API și secretul. Caracterele sunt ascunse și rămân doar în memorie. Pentru pornire automată se pot folosi și `BINANCE_READ_KEY` și `BINANCE_READ_SECRET`.
 
-În Chrome, pe același telefon, deschide `http://127.0.0.1:8765`. Verifică dacă vezi „Comisioane verificate: DA” și dacă numărul de scanări crește. O scanare examinează cotațiile. Un ciclu finalizat cuprinde trei schimburi simulate. Pot trece perioade întregi fără un ciclu profitabil. Cele 30 de zile calendaristice încep la prima verificare reușită a tarifelor. Perioadele offline de după acel moment intră în durata testului.
+Arhiva conține fișierele direct, fără director. Dacă după extragere nu vezi `bot.py` în `~/crypto_arbitrage_v4`, arhiva a fost refăcută cu un director în interior.
+
+## Ce urmărești în panou
+
+În Chrome, pe același telefon, deschide `http://127.0.0.1:8765`. În primele minute verifică:
+
+- „Comisioane verificate: DA”, iar numărul de scanări crește.
+- „Latența folosită pe ordin” are o valoare măsurată după câteva minute.
+- Apare un eveniment `bnb_topup`, dacă ai activat plata în BNB.
+
+Pot trece zile întregi fără niciun ciclu. Asta este un rezultat, nu o eroare: histograma și tabelul de oportunități arată cât de aproape a fost piața de prag.
+
+## După 30 de zile
+
+Botul se oprește singur. Rulează `python bot.py report`: afișează rezumatul și scrie `events.csv`, `equity.csv` și `opportunities.csv`. Criteriile pentru un test real:
+
+| Criteriu | De ce |
+|---|---|
+| Testul a durat toată perioada | 30 de zile includ zile liniștite și zile volatile. |
+| Botul a scanat cel puțin 90% din timp | Altfel rezultatul nu acoperă piața. |
+| Cel puțin 30 de cicluri | Sub 30, câștigul poate fi noroc. |
+| Capitalul final peste cel inițial | După toate comisioanele, resturile și ieșirile de urgență. |
+| Ciclurile au adus cel puțin jumătate din estimare | Arată că modelul nu este prea optimist. |
+| Ieșiri de urgență în cel mult 20% din cicluri | Prea multe ieșiri înseamnă că oportunitățile dispar înainte de execuție. |
+| Scăderea maximă de cel mult 2% | Riscul rămâne mic față de câștig. |
+
+Dacă un criteriu nu este îndeplinit, nu depune bani pentru această strategie. Dacă toate sunt îndeplinite, pasul următor este un modul de execuție reală: o cheie separată cu drept de tranzacționare, fără retrageri și restricționată pe IP, o sumă mică (100–200 EUR), o limită zilnică de pierdere și oprire imediată la orice diferență între simulare și execuție. Acel modul nu face parte din acest pachet.
+
+## Ce nu poate reproduce simularea
+
+Simularea nu ocupă loc în coada de ordine și nu mișcă prețul. Nu vede ordinele ascunse și nu știe cum reacționează ceilalți participanți la ordinul tău. Binance poate executa un ordin în mai multe tranzacții, cu rotunjiri separate. Fluxul public trimite cartea de ordine la 100 ms, deci schimbările dintre mesaje nu se văd. Pentru a compensa, modelul folosește doar 50% din volumul afișat, adaugă 2 bps de alunecare la fiecare schimb și cere o carte de ordine nouă după latență. Un rezultat bun în simulare este o condiție necesară pentru un test real, nu o garanție.
 
 ## Cum se plătește comisionul virtual
 
@@ -48,17 +75,17 @@ Botul interoghează `GET /sapi/v1/account/apiRestrictions` și `GET /api/v3/acco
 
 - Tariful taker însumează componenta taker și componenta buyer sau seller, pentru comisionul standard, taxă și comisionul special.
 - Dacă reducerea este activă atât pentru cont, cât și pentru pereche, botul folosește multiplicatorul raportat de API doar pentru comisionul standard. Multiplicatorul 0,75 înseamnă că se plătește 75% din acea componentă. Taxa și componenta specială se includ integral.
-- Dacă există suficient BNB virtual disponibil la execuție, taxa se achită din portofel în BNB. Dacă soldul este insuficient, întregul comision la tarif normal se deduce din moneda primită. Botul pornește exclusiv cu EUR, iar tranzacțiile simulate pot aduce ulterior BNB. Soldul real al contului nu este importat.
+- Dacă există suficient BNB virtual disponibil la execuție, taxa se achită din portofel în BNB. Dacă soldul este insuficient, întregul comision la tarif normal se deduce din moneda primită. Testul pornește cu 1.000 EUR virtuali. Când reducerea BNB este activă pentru cont, botul cumpără virtual o rezervă de 30 EUR în BNB și o reface când scade sub 10 EUR. Soldul real al contului nu este importat.
 - Modelul rezervă mai întâi cantitatea vândută. Ca ipoteză conservatoare, BNB cumpărat devine disponibil pentru reducere începând de la execuția următoare. La prima cumpărare de BNB, cu sold anterior zero, taxa normală se deduce din BNB primit.
 - Conversia comisionului folosește media bid/ask din registrele publice recente, prin BTC când cotațiile sunt disponibile sau prin perechea directă. Botul rotunjește taxa în sus la precizia de comision disponibilă. La lipsa unui curs necesar, oportunitatea respectivă așteaptă. Conversia internă și rotunjirea Binance la fiecare execuție reală pot diferi.
-- Jurnalul consemnează moneda și valoarea comisionului la fiecare execuție, inclusiv lichidările. Calculul oportunității scade și valoarea în EUR a BNB consumat din soldul anterior ciclului. În evenimente, `cycle_eur_delta` măsoară variația numerarului EUR. `cycle_net_eur_after_bnb` include BNB consumat și ignoră conservator un eventual surplus de resturi. Curba capitalului evaluează separat portofelul.
+- Jurnalul consemnează moneda și valoarea comisionului la fiecare execuție, inclusiv lichidările. Calculul oportunității scade și valoarea în EUR a BNB consumat din soldul anterior ciclului. În evenimente, `cycle_eur_delta` măsoară variația numerarului EUR. `cycle_net_eur_after_bnb` include BNB consumat. `cycle_net_eur_with_dust` adaugă resturile create de ciclu, evaluate la fel ca în estimare, și este rezultatul comparat cu estimarea. Curba capitalului evaluează separat portofelul.
 
 [Tarifele contului în API-ul Binance Spot](https://developers.binance.com/en/docs/catalog/core-trading-spot-trading/api/rest-api/account) · [Calculul comisionului pe Spot](https://github.com/binance/binance-spot-api-docs/blob/master/faqs/commission_faq.md) · [Plata comisioanelor în BNB](https://www.binance.com/en/support/faq/detail/115000583311)
 
-## Execuția și raportul
+## Execuția
 
-Motorul caută rute EUR → A → B → EUR și folosește primele 20 niveluri de preț din fluxul public Binance la 100 ms. Setările livrate permit cotații vechi de cel mult 750 ms, cu diferență de până la 400 ms între registrele consultate pentru semnal. Un ciclu folosește între 25 și 100 EUR și un prag de câștig net estimat de 15 puncte de bază. Modelul folosește 50% din volumul afișat, 2 puncte de bază de alunecare suplimentară și 250 ms latență pe ordin. Estimarea folosește un registru nou după latență, o limită de preț de 10 puncte de bază și o expirare de 1,5 s pentru semnalul inițial. Execuțiile pot fi parțiale. Motorul urmărește cantitățile rămase și încearcă lichidarea celor tranzacționabile.
+Motorul caută rute EUR → A → B → EUR și folosește primele 20 de niveluri de preț din fluxul public Binance, la 100 ms. Cotațiile pot avea cel mult 750 ms, cu o diferență de cel mult 400 ms între cărțile de ordine ale unei rute. Un ciclu folosește între 25 și 300 EUR și cere un câștig net estimat de cel puțin 15 bps. Execuțiile pot fi parțiale. Motorul urmărește cantitățile rămase și le vinde când depășesc minimul bursei. Semnalul inițial expiră după 1,5 s.
 
-Capitalul estimat se înregistrează la aproximativ 10 secunde. La o evaluare sub 950 EUR, botul se oprește după închiderea expunerii în curs. Lichiditatea poate duce la pierderi mai mari. Cotațiile publice, ordinea de așteptare, modificările de preț între mesaje și gruparea execuțiilor pe niveluri limitează cât de fidel se poate reproduce o tranzacție reală. Modelul estimează taxa pe execuția simulată a fiecărei etape. Binance poate fragmenta același ordin în mai multe tranzacții și rotunji separat. Filtrele dinamice suplimentare, fiscalitatea externă, ajustările VIP pentru volumul virtual și eventualele restituiri ulterioare de comision nu sunt modelate.
+Capitalul estimat se înregistrează la aproximativ 10 secunde. La o evaluare sub 950 EUR, botul se oprește după închiderea expunerii în curs.
 
-După oprirea cu CTRL + C, rulează `python bot.py report` pentru `events.csv`, `equity.csv`, randament și scăderea maximă estimată. `python bot.py dashboard` afișează istoricul local. `python -m unittest -q` rulează testele offline.
+`python bot.py dashboard` afișează panoul fără să pornească motorul. `python -m unittest -q` rulează testele offline.

@@ -1,3 +1,30 @@
+# Raport de test: Crypto Arbitrage Lab V4.0
+
+Data: 6 decembrie 2026
+
+V4 pregătește testul virtual de 30 de zile pe baza căruia se decide un test real. Testele offline: 73, toate trec (52 din V3.3 și 21 noi în `test_v4.py`). Nici această versiune nu a fost rulată pe piața reală: mediul de lucru blochează Binance.
+
+## Scenarii pe piața simulată (cicluri de 300 EUR)
+
+| Scenariu | V3.2 | V4.0 |
+|---|---|---|
+| Dezechilibru de 60 bps pe ETHBTC, piață stabilă, fără BNB | Niciun semnal la 25–100 EUR | +0,61 EUR (+20 bps) pe ciclu; estimare = rezultat |
+| Același, cu reducere BNB | — | Rezervă BNB cumpărată automat; +0,87 EUR (+29 bps) pe ciclu |
+| Oportunitatea dispare în timpul latenței | Ciclu terminat: −44 bps | Ieșire în EUR după primul schimb: −0,78 EUR (−26 bps) |
+| Mișcare de 9 bps contra | Ieșire: −32 bps | Ieșire: −26 bps |
+| Scădere de 1% a BTC după primul schimb | −1,3% | −1,26% (riscul de piață rămâne) |
+| Rest de BTC de ≈ 5,03 EUR | Bot blocat | Scanează normal |
+
+Rezultatele includ resturile create de ciclu, evaluate la 90% din valoarea de vânzare. Astfel estimarea și rezultatul se măsoară la fel.
+
+## Ce poate și ce nu poate arăta testul de 30 de zile
+
+Poate arăta: câte oportunități apar după comisioanele tale reale, cât durează, câte rezistă verificării pe cartea de ordine cu latența telefonului, cât de des se termină un ciclu cu ieșire de urgență și dacă rezultatul acoperă costurile.
+
+Nu poate arăta: poziția în coada de ordine, impactul propriilor ordine și reacția celorlalți participanți. De aceea criteriile cer ca rezultatul să atingă cel puțin jumătate din estimare, iar primul test real se face cu o sumă mică.
+
+---
+
 # Raport de test: Crypto Arbitrage Lab V3.2 → V3.3
 
 Data: 6 decembrie 2026

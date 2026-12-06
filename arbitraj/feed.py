@@ -4,7 +4,7 @@ from websockets.sync.client import connect
 class Feed:
     def __init__(self,symbols,max_age=.6,max_skew=.3):
         self.symbols=sorted(set(symbols));self.max_age=max_age;self.max_skew=max_skew
-        self.books={};self.lock=threading.Lock();self.connected=False;self.stop=False
+        self.books={};self.lock=threading.Lock();self.connected=False;self.stop=False;self.received=0;self.messages=0
         self.thread=threading.Thread(target=self.loop,daemon=True);self.thread.start()
     def update(self,symbol,book,now):
         with self.lock:
@@ -18,13 +18,19 @@ class Feed:
                 with connect(url,open_timeout=10,close_timeout=2,max_size=2**20) as ws:
                     with self.lock:self.books.clear();self.connected=True
                     while not self.stop:
-                        msg=json.loads(ws.recv(timeout=10));data=msg.get('data',{})
-                        if 'lastUpdateId' in data:self.update(msg['stream'].split('@')[0].upper(),data,time.monotonic())
+                        self.handle(ws.recv(timeout=10))
             except Exception as e:
                 logging.warning('WebSocket disconnected: %s',e)
             finally:
                 with self.lock:self.books.clear();self.connected=False
             time.sleep(2)
+    def handle(self,raw):
+        # Counts decoded text; with WebSocket compression the network transfer can be smaller.
+        self.received+=len(raw);self.messages+=1
+        msg=json.loads(raw);data=msg.get('data',{})
+        if 'lastUpdateId' in data:self.update(msg['stream'].split('@')[0].upper(),data,time.monotonic())
+    def stats(self):
+        return self.received,self.messages
     def sample(self,symbols,after=None):
         now=time.monotonic()
         with self.lock:
