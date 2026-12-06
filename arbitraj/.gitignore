@@ -1,0 +1,7 @@
+__pycache__/
+*.sqlite3
+*.sqlite3-*
+engine.lock
+events.csv
+equity.csv
+config.json

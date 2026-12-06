@@ -1,6 +1,21 @@
-# Crypto Arbitrage Lab V3.2
+# Crypto Arbitrage Lab V3.3
 
 Simulator de arbitraj triunghiular pe Binance Spot. Un test nou pornește cu 1.000 EUR virtuali și zero BNB. Toate tranzacțiile și toate debitările de comisioane au loc în portofelul virtual. Cheia contului servește la citirea permisiunilor și a tarifelor.
+
+## Noutăți în V3.3
+
+Configurația și baza de date rămân compatibile cu V3.2. Poți actualiza peste un test în curs.
+
+- Un rest de monedă care depășește minimul de valoare doar înainte de rotunjirea la pasul lotului nu mai blochează botul. În V3.2 motorul se oprea la „residual liquidation blocked” și nu mai scana.
+- O lichidare de rest care nu se execută se reîncearcă la următoarea scanare, fără pauza de eroare de până la 60 s.
+- La perechile inverse, de exemplu USDC → EUR pe EURUSDC, minimul de valoare se verifică în moneda corectă.
+- Verificarea comisioanelor are loc cu 60 s înainte de expirare și nu întrerupe un ciclu deschis cât timp tarifele sunt valabile. Lista de piețe nu se reîncarcă în mijlocul unui ciclu.
+- O carte de ordine întârziată la o rută candidată elimină doar ruta respectivă din scanarea curentă.
+- Baza de date scrie cu `synchronous=NORMAL`, iar contoarele de scanare se salvează cel mult o dată pe secundă. Semnalele și execuțiile se salvează imediat.
+- Lista de piețe se descarcă comprimat (gzip).
+- Panoul afișează profitul față de `initial_eur` din configurație.
+
+Arhiva V3.3 conține fișierele direct, fără director. Arhiva V3.2 încărcată conținea directorul `arbitraj_v32/`, iar comanda de mai jos o extrage atunci într-un subdirector și pornește în continuare versiunea veche. După actualizare, panoul trebuie să afișeze „SIMULARE V3.3”.
 
 ## Actualizarea în Termux
 
@@ -8,7 +23,7 @@ Salvează arhiva în Descărcări. În sesiunea botului apasă CTRL + C, apoi ru
 
 ```sh
 cd ~/crypto_arbitrage_v3 && \
-python -m zipfile -e ~/storage/downloads/arbitraj_v32.zip . && \
+python -m zipfile -e ~/storage/downloads/arbitraj_v33.zip . && \
 python bot.py run
 ```
 
@@ -18,7 +33,7 @@ La o instalare nouă ai nevoie de Python 3.10 sau mai recent. În Termux, acord�
 
 ```sh
 mkdir -p ~/crypto_arbitrage_v3 && cd ~/crypto_arbitrage_v3 && \
-python -m zipfile -e ~/storage/downloads/arbitraj_v32.zip . && \
+python -m zipfile -e ~/storage/downloads/arbitraj_v33.zip . && \
 python -m pip install --target . -r requirements.txt && \
 python bot.py run
 ```

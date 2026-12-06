@@ -1,5 +1,5 @@
 """Read-only Binance spot triangular arbitrage paper trader."""
-import argparse, concurrent.futures, csv, json, logging, sqlite3, time, urllib.request
+import argparse, concurrent.futures, csv, gzip, json, logging, sqlite3, time, urllib.request
 from decimal import Decimal as D
 from pathlib import Path
 from urllib.parse import urlencode
@@ -21,11 +21,15 @@ ZERO=D(0)
 def d(x): return D(str(x))
 def get(path, **params):
     url='https://data-api.binance.vision/api/v3/'+path+'?'+urlencode(params)
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'PaperArbitrage/1.0'}),timeout=6) as r:
-        return json.load(r)
+    req=urllib.request.Request(url,headers={'User-Agent':'PaperArbitrage/1.0','Accept-Encoding':'gzip'})
+    with urllib.request.urlopen(req,timeout=6) as r:
+        raw=r.read()
+        if r.headers.get('Content-Encoding','').lower()=='gzip': raw=gzip.decompress(raw)
+        return json.loads(raw)
 def connect():
     con=sqlite3.connect(DB,timeout=15)
     con.execute('PRAGMA journal_mode=WAL')
+    con.execute('PRAGMA synchronous=NORMAL')
     con.executescript("""CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY,v TEXT);
     CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,ts REAL,kind TEXT,detail TEXT);
     CREATE TABLE IF NOT EXISTS equity(ts REAL,value REAL);
@@ -157,6 +161,21 @@ def settle_trade(wallet, src, dst, matched, edge, markets):
     return fee
 
 
+def can_exit(qty, edge, price):
+    """True if a full exit of qty at about price passes the lot-size and notional filters."""
+    _, buy, step, minimum, maximum, notional = edge[:6]
+    slip = d(C['extra_slippage_bps']) / 10000
+    if price <= 0:
+        return False
+    if buy:
+        price *= 1 + slip
+        base = floor(qty / price, step)
+    else:
+        price *= 1 - slip
+        base = floor(qty, step)
+    return base > 0 and minimum <= base <= maximum and base * price >= notional
+
+
 def clip_bnb_residual(state):
     residuals = state.get('residuals', {})
     if 'BNB' in residuals:
@@ -275,7 +294,7 @@ def mark(s, m, tickers):
 def run():
     global FEED,FEE_TABLE,FEE_EXPIRES
     from feed import Feed
-    con=connect();s=init(con);m={};refresh=0; last_equity=0; delay=1
+    con=connect();s=init(con);m={};refresh=0; last_equity=0; delay=1; last_save=0
     if s['status'] in ('finished','risk stop'):return
     s['fees_current'] = False
     s['status'] = 'Aștept cheia HMAC pentru verificarea comisioanelor'
@@ -292,7 +311,7 @@ def run():
     next_fee_refresh=0
     while True:
         try:
-            if time.time()>refresh:
+            if time.time()>refresh and not (m and s['pending']):
                 new=markets()
                 symbols={e[0] for e in new.values()}
                 if not symbols:raise RuntimeError('no eligible markets')
@@ -301,14 +320,16 @@ def run():
                     FEED=Feed(symbols,C['max_book_age_seconds'],C['max_book_skew_seconds'])
                 if not set(symbols).issubset(FEE_TABLE):next_fee_refresh=0
                 m=new;refresh=time.time()+3600
-            if time.monotonic()>=next_fee_refresh:
-                FEE_EXPIRES=0
-                s['fees_current'] = False
+            now=time.monotonic()
+            # Refresh a little before expiry and never in the middle of a cycle while
+            # the verified fees are still valid, so a slow API cannot stall an open leg.
+            if now>=next_fee_refresh and (now>=FEE_EXPIRES or not s['pending']):
+                if now>=FEE_EXPIRES:s['fees_current'] = False
                 s['status']='verifying account commissions';save(con,s)
                 FEE_TABLE=reader.refresh({e[0] for e in m.values()})
                 FEE_POLICIES.clear()
                 FEE_EXPIRES=time.monotonic()+C['fee_refresh_seconds']
-                next_fee_refresh=FEE_EXPIRES
+                next_fee_refresh=FEE_EXPIRES-min(60,C['fee_refresh_seconds']/4)
                 s['fee_identity'] = reader.identity
                 s['fees_current'] = True
                 s['fees_verified_at']=time.time()
@@ -339,13 +360,14 @@ def run():
                     if qty <= 0:continue
                     if not edge:raise RuntimeError('residual cannot be valued')
                     sym,buy,*_=edge
-                    if sym not in tickers:raise RuntimeError('residual quote missing')
+                    if sym not in tickers:continue
                     px=d(tickers[sym]['askPrice' if buy else 'bidPrice'])
-                    if qty*(1/px if buy else px)<edge[5]:continue
+                    # Dust below the exchange filters stays in the wallet until it grows.
+                    if not can_exit(qty,edge,px):continue
                     result,_,exit_book=simulate_ioc(qty,edge,partial=False)
-                    if not result:raise RuntimeError('residual liquidation blocked')
-                    if exit_book['lastUpdateId'] <= s.get('used_books',{}).get(sym,-1):
-                        raise RuntimeError('waiting for fresh residual book')
+                    # A missed exit is retried on the next poll; scanning continues meanwhile.
+                    if not result or exit_book['lastUpdateId'] <= s.get('used_books',{}).get(sym,-1):
+                        LOG.info('residual exit for %s deferred',asset);continue
                     used,gross=result
                     fee=settle_trade(s['wallet'],asset,'EUR',result,edge,m)
                     s.setdefault('used_books',{})[sym]=exit_book['lastUpdateId']
@@ -366,14 +388,20 @@ def run():
                 for rate,p in ranked[:3]:
                     if rate<threshold or amount<d(C['min_cycle_eur']):break
                     edges=[m[a,b] for a,b in zip(p,p[1:])]
-                    books=snapshot(edges)
-                    value=projected_end(p, m, FEED.tickers(), s['wallet'], amount, books)
+                    try:
+                        books=snapshot(edges)
+                        value=projected_end(p, m, FEED.tickers(), s['wallet'], amount, books)
+                    except FeeError:raise
+                    except RuntimeError as e:
+                        LOG.info('candidate %s skipped: %s','>'.join(p),e);continue
                     if value is not None and value>=amount*threshold:
                         s['pending']={'path':p,'i':0,'amount':str(amount),'eur_before':s['wallet']['EUR'],
                                       'bnb_before':str(balance(s['wallet'], 'BNB')),'cycle':time.time_ns(),'signal_time':time.time()}
                         save(con,s,'signal',{'path':p,'estimated_net_eur':str(value-amount)})
+                        last_save=time.time()
                         break
-                save(con,s)
+                if time.time()-last_save>=1:
+                    save(con,s);last_save=time.time()
             delay=1;time.sleep(0 if s['pending'] and s['status']=='running' else C['poll_seconds'])
         except Exception as e:
             LOG.warning('%s',e);s['status']='data/error: '+str(e)[:200];save(con,s,'error',{'message':str(e)[:200]})
