@@ -2,6 +2,10 @@
 
 Simulator de arbitraj triunghiular pe Binance Spot. Testul durează 30 de zile cu 1.000 EUR virtuali și folosește cărțile de ordine reale, comisioanele reale ale contului tău și latența măsurată de pe dispozitivul pe care rulează. Nu se trimite niciun ordin. Scopul: să afli, înainte să depui bani, dacă strategia găsește oportunități care rezistă după comisioane, latență și adâncimea pieței.
 
+## V4.1
+
+Prima rulare live a arătat că o pereche liniștită, de exemplu BNBEUR, poate rămâne fără mesaje mai mult de 0,75 s. Binance trimite cartea de ordine doar când se schimbă. Cu rezerva BNB în portofel, evaluarea capitalului eșua („valuation incomplete”), iar botul intra în pauza de eroare în loc să scaneze. În V4.1, prețurile de cel mult 0,75 s se folosesc doar pentru rutele tranzacționate. Evaluarea portofelului și conversia comisionului în BNB folosesc cotații de cel mult 60 s. Configurația nu s-a schimbat, deci un test V4 pornit continuă după actualizare.
+
 ## Ce este nou în V4
 
 - **Jurnal de oportunități.** Fiecare rută cu câștig net de cel puțin 0 bps după comisioane este urmărită de la apariție până la dispariție. Pentru fiecare se notează durata, câștigul maxim, câștigul după verificarea pe cartea de ordine și dacă a devenit semnal. Separat se ține histograma celui mai bun semnal la fiecare scanare.
@@ -25,11 +29,11 @@ V4 pornește un test nou. Configurația diferă de V3, iar baza de date se nume�
 
 ## Instalare
 
-Ai nevoie de Python 3.10 sau mai recent. În Termux, acordă acces la Descărcări prin `termux-setup-storage`, salvează `arbitraj_v4.zip` în Descărcări și rulează:
+Ai nevoie de Python 3.10 sau mai recent. În Termux, acordă acces la Descărcări prin `termux-setup-storage`, salvează `arbitraj_v41.zip` în Descărcări și rulează:
 
 ```sh
 mkdir -p ~/crypto_arbitrage_v4 && cd ~/crypto_arbitrage_v4 && \
-python -m zipfile -e ~/storage/downloads/arbitraj_v4.zip . && \
+python -m zipfile -e ~/storage/downloads/arbitraj_v41.zip . && \
 python -m pip install --target . -r requirements.txt && \
 termux-wake-lock && \
 python bot.py run

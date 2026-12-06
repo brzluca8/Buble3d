@@ -34,7 +34,7 @@ def market():
 class Books:
     """A fresh one-level book around each price, 1 bp each side, on every sample."""
     def __init__(self, prices=None):
-        self.prices, self.uid = dict(prices or PRICES), 0
+        self.prices, self.uid, self.stale = dict(prices or PRICES), 0, set()
 
     def book(self, sym):
         px = D(self.prices[sym])
@@ -44,8 +44,10 @@ class Books:
         self.uid += 1
         return {s: self.book(s) for s in symbols}
 
-    def tickers(self):
-        return {s: {'bidPrice': self.book(s)['bids'][0][0], 'askPrice': self.book(s)['asks'][0][0]} for s in self.prices}
+    def tickers(self, max_age=None):
+        # Books in self.stale are older than the trading limit but recent enough for valuation.
+        return {s: {'bidPrice': self.book(s)['bids'][0][0], 'askPrice': self.book(s)['asks'][0][0]}
+                for s in self.prices if max_age is not None or s not in self.stale}
 
 
 class Base(unittest.TestCase):
@@ -187,6 +189,37 @@ class Signals(Base):
         first = pending['path'][:2]
         sym = self.m[tuple(first)][0]
         self.assertEqual(pending['anchor'], self.books.book(sym)['asks' if self.m[tuple(first)][1] else 'bids'][0][0])
+
+
+class QuietBooks(Base):
+    bnb = True
+
+    def test_quiet_bnb_books_do_not_stop_valuation_or_scanning(self):
+        # Seen live: with the BNB reserve, every poll needed a BNBEUR quote younger than 0.75 s.
+        self.books.stale = {'BNBEUR', 'BNBBTC'}
+        state = {'config': bot.C, 'start': time.time(), 'wallet': {'EUR': '970', 'BNB': '0.07'}, 'pending': None,
+                 'trades': 0, 'status': 'running', 'scans': 0, 'best_bps': None, 'verified_start': True,
+                 'fee_identity': 'offline'}
+        bot.save(self.con, state)
+        reader = Mock(identity='offline')
+        reader.refresh.side_effect = lambda symbols: {s: sample(s) for s in symbols}
+        self.books.symbols = set(PRICES)
+        with patch.object(bot, 'connect', return_value=self.con), patch.object(bot, 'Reader', return_value=reader), \
+             patch.object(bot, 'markets', return_value=self.m), patch.object(bot, 'FEE_EXPIRES', 0), \
+             patch.object(bot.time, 'sleep', side_effect=EndSingleIteration), self.assertRaises(EndSingleIteration):
+            bot.run()
+        state = bot.load(self.con)
+        self.assertEqual(self.events('error'), [])
+        self.assertEqual(state['scans'], 1)
+        self.assertIsNotNone(state['best_bps'])  # BTC/ETH routes priced, fee converted to BNB
+        self.assertEqual(self.con.execute('SELECT count(*) FROM equity').fetchone()[0], 1)
+
+    def test_routes_through_a_stale_book_are_not_priced(self):
+        self.books.stale = {'BNBEUR'}
+        fresh, reference = self.books.tickers(), self.books.tickers(max_age=60)
+        wallet = {'EUR': '970', 'BNB': '0.07'}
+        self.assertEqual(bot.rough(('EUR', 'BTC', 'BNB', 'EUR'), self.m, fresh, wallet, D('100'), reference), 0)
+        self.assertGreater(bot.rough(('EUR', 'BTC', 'ETH', 'EUR'), self.m, fresh, wallet, D('100'), reference), 0)
 
 
 class JournalTests(unittest.TestCase):

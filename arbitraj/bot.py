@@ -20,10 +20,14 @@ PROBE=None
 JOURNAL=None
 TOPUP_AFTER=0
 CENT=D('0.01')
+REFERENCE_AGE=60  # seconds; quotes for valuation and fee conversion, never for a trade price
 EIGHT=D('0.00000001')
 LOG=logging.getLogger('paper')
 ZERO=D(0)
 def d(x): return D(str(x))
+def reference_prices():
+    """Recent quotes, up to REFERENCE_AGE old: enough to value the wallet or convert a fee."""
+    return FEED.tickers(max_age=REFERENCE_AGE) if FEED is not None else {}
 def get(path, **params):
     url='https://data-api.binance.vision/api/v3/'+path+'?'+urlencode(params)
     req=urllib.request.Request(url,headers={'User-Agent':'PaperArbitrage/1.0','Accept-Encoding':'gzip'})
@@ -147,8 +151,10 @@ def dust_eur(before, after, markets, tickers):
     return total
 
 
-def route_gain(path, markets, tickers, wallet, amount, books=None):
-    """EUR change from settling path on a private copy: after spent BNB, with dust valued."""
+def route_gain(path, markets, tickers, wallet, amount, books=None, reference=None):
+    """EUR change from settling path on a private copy: after spent BNB, with dust valued.
+    Trade prices come from books or the fresh tickers; fee conversion and dust use reference."""
+    reference = tickers if reference is None else reference
     shadow = wallet.copy()
     value = amount
     try:
@@ -168,17 +174,17 @@ def route_gain(path, markets, tickers, wallet, amount, books=None):
                 if not matched:
                     return None
                 used, gross = matched
-            fee = charge(shadow, src, dst, used, gross, edge, fee_policy(symbol, buy), markets, tickers)
+            fee = charge(shadow, src, dst, used, gross, edge, fee_policy(symbol, buy), markets, reference)
             book_fill(shadow, src, dst, used, fee)
             value = fee.received
-        return net_eur(wallet, shadow, markets, tickers) + dust_eur(wallet, shadow, markets, tickers)
+        return net_eur(wallet, shadow, markets, reference) + dust_eur(wallet, shadow, markets, reference)
     except MissingQuote:
         return None
 
 
-def projected_end(path, markets, tickers, wallet, amount, books=None):
+def projected_end(path, markets, tickers, wallet, amount, books=None, reference=None):
     """EUR at the end of an EUR cycle that starts with amount."""
-    gain = route_gain(path, markets, tickers, wallet, amount, books)
+    gain = route_gain(path, markets, tickers, wallet, amount, books, reference)
     return None if gain is None else amount + gain
 
 
@@ -191,18 +197,17 @@ def ladder(amount):
     return sizes
 
 
-def rough(path, m, tickers, wallet=None, amount=D(1)):
+def rough(path, m, tickers, wallet=None, amount=D(1), reference=None):
     if amount <= 0:
         return ZERO
     wallet = {'EUR': str(amount)} if wallet is None else wallet
-    final = projected_end(path, m, tickers, wallet, amount)
+    final = projected_end(path, m, tickers, wallet, amount, reference=reference)
     return final / amount if final is not None else ZERO
 
 
 def settle_trade(wallet, src, dst, matched, edge, markets):
     used, gross = matched
-    tickers = FEED.tickers() if FEED is not None else {}
-    fee = charge(wallet, src, dst, used, gross, edge, fee_policy(*edge[:2]), markets, tickers)
+    fee = charge(wallet, src, dst, used, gross, edge, fee_policy(*edge[:2]), markets, reference_prices())
     book_fill(wallet, src, dst, used, fee)
     return fee
 
@@ -243,7 +248,7 @@ def cycle_delta(pending, wallet, markets):
     result = {'cycle_eur_delta': str(balance(wallet, 'EUR') - balance(before, 'EUR'))}
     if 'bnb_before' in pending:
         try:
-            prices = FEED.tickers() if FEED is not None else {}
+            prices = reference_prices()
             net = net_eur(before, wallet, markets, prices)
             result['cycle_net_eur_after_bnb'] = str(net)
             if pending.get('dust'):
@@ -350,7 +355,7 @@ def exit_is_better(s, m):
         return False
     edges = [m[x, y] for x, y in zip(route, route[1:])]
     books = snapshot(edges + [exit_edge])
-    prices = FEED.tickers()
+    prices = reference_prices()
     finish = route_gain(route, m, prices, s['wallet'], amount, books)
     leave = route_gain((route[0], 'EUR'), m, prices, s['wallet'], amount, books)
     if leave is None:
@@ -668,7 +673,8 @@ def run():
                                            'bnb_discount': bool(s['bnb_fee_pairs']), 'bnb_eligible_pairs': s['bnb_fee_pairs']})
             tickers=FEED.tickers()
             if not tickers:raise RuntimeError('waiting for fresh WebSocket books')
-            equity=mark(s,m,tickers)
+            reference=reference_prices()
+            equity=mark(s,m,reference)
             if equity is not None and time.time()-last_equity>=10:
                 with con:con.execute('INSERT INTO equity VALUES (?,?)',(time.time(),float(equity)))
                 last_equity=time.time()
@@ -688,8 +694,8 @@ def run():
                     if qty <= 0:continue
                     if not edge:raise RuntimeError('residual cannot be valued')
                     sym,buy,*_=edge
-                    if sym not in tickers:continue
-                    px=d(tickers[sym]['askPrice' if buy else 'bidPrice'])
+                    if sym not in reference:continue
+                    px=d(reference[sym]['askPrice' if buy else 'bidPrice'])
                     # Dust below the exchange filters stays in the wallet until it grows.
                     if not can_exit(qty,edge,px):continue
                     result,_,exit_book=simulate_ioc(qty,edge,partial=False)
@@ -704,15 +710,15 @@ def run():
                     save(con,s,'residual_exit',{'asset':asset,'used':str(used),'eur':str(fee.received), **fee.audit(gross)})
                     acted=True
                 if time.time()-s['start']>=C['days']*86400:
-                    final=mark(s,m,FEED.tickers())
+                    final=mark(s,m,reference_prices())
                     if final is None:raise RuntimeError('final valuation unavailable')
                     with con:con.execute('INSERT INTO equity VALUES (?,?)',(time.time(),float(final)))
                     s['status']='finished';save(con,s);break
                 if equity is None:raise RuntimeError('valuation incomplete')
                 # One simulated order per poll: a residual exit or a BNB top-up, then the scan.
-                if not acted:top_up_bnb(con,s,m,tickers)
+                if not acted:top_up_bnb(con,s,m,reference)
                 amount=min(d(C['max_cycle_eur']),d(s['wallet']['EUR']))
-                candidates = ((rough(p, m, tickers, s['wallet'], amount), p) for p in paths(m))
+                candidates = ((rough(p, m, tickers, s['wallet'], amount, reference), p) for p in paths(m))
                 ranked = sorted((item for item in candidates if item[0] > 0), reverse=True)
                 journal.observe(ranked,time.time())
                 s['last_scan']=time.time();s['scans']+=1;s['best_bps']=float((ranked[0][0]-1)*10000) if ranked else None;s['status']='running'
@@ -721,7 +727,7 @@ def run():
                     if rate<threshold or amount<d(C['min_cycle_eur']):break
                     edges=[m[a,b] for a,b in zip(p,p[1:])]
                     try:
-                        books=snapshot(edges);prices=FEED.tickers();options=[]
+                        books=snapshot(edges);prices=reference_prices();options=[]
                         for size in ladder(amount):
                             value=projected_end(p, m, prices, s['wallet'], size, books)
                             if value is not None:options.append((value-size,size,value))

@@ -41,7 +41,8 @@ class Feed:
             if now-min(times)>self.max_age or max(times)-min(times)>self.max_skew:raise RuntimeError('stale or unsynchronized depth')
             if after is not None and min(times)<after:raise RuntimeError('no post-latency depth')
             return {s:r[1] for s,r in zip(symbols,rows)}
-    def tickers(self):
-        now=time.monotonic()
+    def tickers(self,max_age=None):
+        # Binance sends a partial book only when it changes, so quiet pairs age between messages.
+        now=time.monotonic();limit=self.max_age if max_age is None else max_age
         with self.lock:
-            return {s:{'bidPrice':b['bids'][0][0],'askPrice':b['asks'][0][0]} for s,(t,b) in self.books.items() if self.connected and now-t<=self.max_age and b['bids'] and b['asks']}
+            return {s:{'bidPrice':b['bids'][0][0],'askPrice':b['asks'][0][0]} for s,(t,b) in self.books.items() if self.connected and now-t<=limit and b['bids'] and b['asks']}
