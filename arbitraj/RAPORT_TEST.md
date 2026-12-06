@@ -1,8 +1,8 @@
-# Raport de test: Crypto Arbitrage Lab V4.0
+# Raport de test: Crypto Arbitrage Lab V4.0 / V4.1
 
 Data: 6 decembrie 2026
 
-V4 pregătește testul virtual de 30 de zile pe baza căruia se decide un test real. Actualizarea V4.1 corectează eroarea „valuation incomplete” găsită la prima rulare live (detalii în README). Testele offline sunt acum 75. Testele offline: 73, toate trec (52 din V3.3 și 21 noi în `test_v4.py`). Nici această versiune nu a fost rulată pe piața reală: mediul de lucru blochează Binance.
+V4 pregătește testul virtual de 30 de zile pe baza căruia se decide un test real. Testele offline: 75, toate trec (52 din V3.3 și 23 în `test_v4.py`, dintre care 2 pentru corecția V4.1). V4.1 corectează eroarea „valuation incomplete” apărută la prima rulare pe telefon (detalii în README). Eu am putut testa doar offline, pentru că mediul de lucru blochează Binance.
 
 ## Scenarii pe piața simulată (cicluri de 300 EUR)
 
