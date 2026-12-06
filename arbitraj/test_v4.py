@@ -191,6 +191,26 @@ class Signals(Base):
         self.assertEqual(pending['anchor'], self.books.book(sym)['asks' if self.m[tuple(first)][1] else 'bids'][0][0])
 
 
+class Reuse(Base):
+    def test_no_signal_on_a_book_already_traded(self):
+        # A quiet pair keeps the book we just filled against; signalling on it again ends in an exit.
+        state = {'config': bot.C, 'start': time.time(), 'wallet': {'EUR': '1000'}, 'pending': None, 'trades': 0,
+                 'status': 'running', 'scans': 0, 'best_bps': None, 'verified_start': True, 'fee_identity': 'offline',
+                 'used_books': {sym: 10**9 for sym in PRICES}}
+        bot.save(self.con, state)
+        reader = Mock(identity='offline')
+        reader.refresh.side_effect = lambda symbols: {s: sample(s, enabled=False) for s in symbols}
+        self.books.symbols = set(PRICES)
+        with patch.object(bot, 'connect', return_value=self.con), patch.object(bot, 'Reader', return_value=reader), \
+             patch.object(bot, 'markets', return_value=self.m), patch.object(bot, 'FEE_EXPIRES', 0), \
+             patch.object(bot, 'rough', return_value=D('1.01')), \
+             patch.object(bot, 'projected_end', side_effect=lambda p, m, t, w, size, books=None: size * D('1.002')), \
+             patch.object(bot.time, 'sleep', side_effect=EndSingleIteration), self.assertRaises(EndSingleIteration):
+            bot.run()
+        self.assertEqual(self.events('signal'), [])
+        self.assertIsNone(bot.load(self.con)['pending'])
+
+
 class QuietBooks(Base):
     bnb = True
 
@@ -220,6 +240,109 @@ class QuietBooks(Base):
         wallet = {'EUR': '970', 'BNB': '0.07'}
         self.assertEqual(bot.rough(('EUR', 'BTC', 'BNB', 'EUR'), self.m, fresh, wallet, D('100'), reference), 0)
         self.assertGreater(bot.rough(('EUR', 'BTC', 'ETH', 'EUR'), self.m, fresh, wallet, D('100'), reference), 0)
+
+
+class QuietPairs(unittest.TestCase):
+    """Binance pushes a book only when it changes: silence of one pair is not staleness."""
+
+    def feed(self, books, last, connected=True):
+        f = feed.Feed.__new__(feed.Feed)
+        f.lock, f.max_age, f.max_quiet = threading.Lock(), 0.75, 30
+        f.connected, f.last = connected, last
+        f.books = {sym: (t, {'lastUpdateId': i, 'bids': [['1', '1']], 'asks': [['2', '1']]})
+                   for i, (sym, t) in enumerate(books.items())}
+        return f
+
+    def at(self, now):
+        return patch.object(feed.time, 'monotonic', return_value=now)
+
+    def test_quiet_pair_is_current_while_the_stream_is_live(self):
+        f = self.feed({'BNBEUR': 100.0, 'BTCEUR': 109.9}, last=109.95)
+        with self.at(110.0):
+            self.assertEqual(set(f.sample(['BNBEUR', 'BTCEUR'])), {'BNBEUR', 'BTCEUR'})
+            self.assertEqual(set(f.tickers()), {'BNBEUR', 'BTCEUR'})
+
+    def test_silent_stream_gives_no_trade_prices(self):
+        f = self.feed({'BNBEUR': 100.0, 'BTCEUR': 109.0}, last=109.0)
+        with self.at(110.0):
+            with self.assertRaisesRegex(RuntimeError, 'stream silent'):
+                f.sample(['BTCEUR'])
+            self.assertEqual(f.tickers(), {})
+            self.assertEqual(set(f.tickers(max_age=60)), {'BNBEUR', 'BTCEUR'})
+
+    def test_pair_silent_beyond_the_limit_is_refused(self):
+        f = self.feed({'BNBEUR': 100.0, 'BTCEUR': 140.0}, last=140.0)
+        with self.at(140.1):
+            with self.assertRaisesRegex(RuntimeError, 'silent too long'):
+                f.sample(['BNBEUR', 'BTCEUR'])
+            self.assertEqual(set(f.tickers()), {'BTCEUR'})
+
+    def test_post_latency_book_needs_a_push_period_of_stream_after_arrival(self):
+        f = self.feed({'BNBEUR': 100.0, 'BTCEUR': 110.02}, last=110.05)
+        with self.at(110.06):
+            self.assertIn('BTCEUR', f.sample(['BTCEUR'], after=110.0))  # changed after the arrival
+            with self.assertRaisesRegex(RuntimeError, 'post-latency'):
+                f.sample(['BNBEUR'], after=110.0)  # a change before 110.0 might still be in flight
+        f.last = 110.12
+        with self.at(110.13):
+            self.assertIn('BNBEUR', f.sample(['BNBEUR'], after=110.0))  # unchanged: the same book
+
+    def test_disconnected_stream_gives_nothing(self):
+        f = self.feed({'BTCEUR': 110.0}, last=110.0, connected=False)
+        with self.at(110.1):
+            with self.assertRaisesRegex(RuntimeError, 'disconnected'):
+                f.sample(['BTCEUR'])
+            self.assertEqual((f.tickers(), f.tickers(max_age=60)), ({}, {}))
+
+
+class Deferrals(Base):
+    bnb = True
+
+    def state(self, **extra):
+        s = {'config': bot.C, 'start': time.time(), 'wallet': {'EUR': '1000'}, 'pending': None, 'trades': 0,
+             'status': 'running', 'scans': 0, 'best_bps': None, 'verified_start': True, 'fee_identity': 'offline'}
+        s.update(extra)
+        return s
+
+    def run_bot(self, state, sleep=EndSingleIteration):
+        bot.save(self.con, state)
+        reader = Mock(identity='offline')
+        reader.refresh.side_effect = lambda symbols: {s: sample(s, enabled=self.bnb) for s in symbols}
+        self.books.symbols = set(PRICES)
+        with patch.object(bot, 'connect', return_value=self.con), patch.object(bot, 'Reader', return_value=reader), \
+             patch.object(bot, 'markets', return_value=self.m), patch.object(bot, 'FEE_EXPIRES', 0), \
+             patch.object(bot.time, 'sleep', side_effect=sleep), self.assertRaises(EndSingleIteration):
+            bot.run()
+        return bot.load(self.con)
+
+    def test_top_up_without_a_usable_book_retries_soon_without_an_error(self):
+        s = {'wallet': {'EUR': '1000'}, 'bnb_fee_pairs': 5}
+        with patch.object(bot, 'simulate_ioc', side_effect=RuntimeError('no post-latency depth')) as ioc:
+            self.assertFalse(bot.top_up_bnb(self.con, s, self.m, self.books.tickers()))
+            self.assertFalse(bot.top_up_bnb(self.con, s, self.m, self.books.tickers()))
+        self.assertEqual(ioc.call_count, 1)
+        self.assertLessEqual(bot.TOPUP_AFTER - time.monotonic(), 5)
+
+    def test_residual_exit_without_a_usable_book_does_not_stop_scanning(self):
+        state = self.state(wallet={'EUR': '910', 'BTC': '0.001', 'BNB': '0.05'}, residuals={'BTC': '0.001'})
+        with patch.object(bot, 'simulate_ioc', side_effect=RuntimeError('no post-latency depth')):
+            state = self.run_bot(state)
+        self.assertEqual(self.events('error'), [])
+        self.assertEqual((state['scans'], state['wallet']['BTC']), (1, '0.001'))
+
+    def test_open_cycle_retries_every_second_after_data_errors(self):
+        pending = {'path': ['EUR', 'BTC', 'ETH', 'EUR'], 'i': 1, 'amount': '0.003', 'cycle': 1,
+                   'eur_before': '1000', 'bnb_before': '0', 'signal_time': time.time()}
+        sleeps = []
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 4:
+                raise EndSingleIteration
+
+        with patch.object(bot, 'execute', side_effect=RuntimeError('stream silent')):
+            self.run_bot(self.state(wallet={'EUR': '730', 'BTC': '0.003'}, pending=pending), sleep)
+        self.assertEqual(sleeps, [1, 1, 1, 1])  # not 1, 2, 4, 8 while holding coin
 
 
 class JournalTests(unittest.TestCase):

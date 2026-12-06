@@ -2,9 +2,19 @@
 
 Simulator de arbitraj triunghiular pe Binance Spot. Testul durează 30 de zile cu 1.000 EUR virtuali și folosește cărțile de ordine reale, comisioanele reale ale contului tău și latența măsurată de pe dispozitivul pe care rulează. Nu se trimite niciun ordin. Scopul: să afli, înainte să depui bani, dacă strategia găsește oportunități care rezistă după comisioane, latență și adâncimea pieței.
 
-## V4.1
+## V4.1 și V4.2: perechile liniștite
 
-Prima rulare live a arătat că o pereche liniștită, de exemplu BNBEUR, poate rămâne fără mesaje mai mult de 0,75 s. Binance trimite cartea de ordine doar când se schimbă. Cu rezerva BNB în portofel, evaluarea capitalului eșua („valuation incomplete”), iar botul intra în pauza de eroare în loc să scaneze. În V4.1, prețurile de cel mult 0,75 s se folosesc doar pentru rutele tranzacționate. Evaluarea portofelului și conversia comisionului în BNB folosesc cotații de cel mult 60 s. Configurația nu s-a schimbat, deci un test V4 pornit continuă după actualizare.
+Binance trimite cartea de ordine a unei perechi doar când aceasta se schimbă. O pereche liniștită, de exemplu BNBEUR într-o seară de duminică, poate sta câteva secunde fără niciun mesaj. Cartea ei nu e veche, ci neschimbată. Primele rulări pe telefon au arătat că versiunile anterioare o tratau ca pe o carte expirată:
+
+- V4.0 nu putea calcula valoarea portofelului cu rezerva BNB („valuation incomplete”). V4.1 a corectat asta.
+- V4.1 nu putea cumpăra rezerva BNB („stale or unsynchronized depth”). Ignora rutele care treceau printr-o pereche liniștită și putea rata un schimb pe o astfel de pereche. V4.2 corectează asta.
+
+Regula din V4.2: cât timp fluxul WebSocket aduce mesaje (`max_book_age_seconds`, 0,75 s), ultima carte primită pentru o pereche este cea curentă, până la `max_quiet_book_seconds` (30 s). Dacă tot fluxul tace mai mult de 0,75 s, botul nu tranzacționează („WebSocket silent or reconnecting”). După un ordin simulat, cartea folosită trebuie să se fi schimbat după sosirea ordinului sau fluxul trebuie să fi mers încă 0,1 s fără nicio schimbare la acea pereche.
+
+Tot în V4.2:
+- Un schimb simulat nu modifică piața reală. De aceea botul nu mai semnalează pe o carte pe care a tranzacționat deja și așteaptă următoarea ei actualizare. Altfel ar fi repetat aceeași oportunitate și ar fi terminat cu ieșiri de urgență.
+- Dacă nu există o carte utilizabilă, cumpărarea rezervei BNB și vânzarea resturilor se amână câteva secunde. Scanarea continuă și nu se mai înregistrează o eroare.
+- Cu un ciclu deschis, o eroare de date se reîncearcă la fiecare secundă, nu cu pauze crescătoare de până la 60 s.
 
 ## Ce este nou în V4
 
@@ -29,11 +39,11 @@ V4 pornește un test nou. Configurația diferă de V3, iar baza de date se nume�
 
 ## Instalare
 
-Ai nevoie de Python 3.10 sau mai recent. În Termux, acordă acces la Descărcări prin `termux-setup-storage`, salvează `arbitraj_v41.zip` în Descărcări și rulează:
+Ai nevoie de Python 3.10 sau mai recent. În Termux, acordă acces la Descărcări prin `termux-setup-storage`, salvează `arbitraj_v42.zip` în Descărcări și rulează:
 
 ```sh
 mkdir -p ~/crypto_arbitrage_v4 && cd ~/crypto_arbitrage_v4 && \
-python -m zipfile -e ~/storage/downloads/arbitraj_v41.zip . && \
+python -m zipfile -e ~/storage/downloads/arbitraj_v42.zip . && \
 python -m pip install --target . -r requirements.txt && \
 termux-wake-lock && \
 python bot.py run

@@ -1,8 +1,17 @@
-# Raport de test: Crypto Arbitrage Lab V4.0 / V4.1
+# Raport de test: Crypto Arbitrage Lab V4.0 – V4.2
 
 Data: 6 decembrie 2026
 
-V4 pregătește testul virtual de 30 de zile pe baza căruia se decide un test real. Testele offline: 75, toate trec (52 din V3.3 și 23 în `test_v4.py`, dintre care 2 pentru corecția V4.1). V4.1 corectează eroarea „valuation incomplete” apărută la prima rulare pe telefon (detalii în README). Eu am putut testa doar offline, pentru că mediul de lucru blochează Binance.
+V4 pregătește testul virtual de 30 de zile pe baza căruia se decide un test real. Testele offline: 84, toate trec (52 din V3.3 și 32 în `test_v4.py`). Eu am putut testa doar offline, pentru că mediul de lucru blochează Binance. Corecțiile V4.1 și V4.2 pentru perechile liniștite sunt descrise în README.
+
+## Perechi liniștite: fluxul real `feed.Feed`, alimentat local timp de 12 s
+
+Perechile cu BNB trimit o carte la 3 s, restul la 0,1 s. Comision cu reducere BNB.
+
+| Scenariu | V4.1 | V4.2 |
+|---|---|---|
+| Piață echilibrată | 0 scanări, 3 erori „stale or unsynchronized depth”, rezervă BNB necumpărată | 111 scanări, rezervă BNB cumpărată, 0 erori |
+| Dezechilibru de 60 bps pe ETHBTC, care trimite o carte la 2 s | 0 scanări, 0 cicluri | 6 cicluri, câte unul la fiecare actualizare ETHBTC, fiecare +0,87 EUR; 0 ieșiri de urgență |
 
 ## Scenarii pe piața simulată (cicluri de 300 EUR)
 

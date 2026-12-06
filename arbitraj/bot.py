@@ -466,7 +466,15 @@ def top_up_bnb(con, s, m, tickers):
     if have >= d(C.get('bnb_topup_below_eur', 0)):
         return False
     amount = floor(min(target - have, balance(s['wallet'], 'EUR')), CENT)
-    result, _, book = simulate_ioc(amount, edge, partial=False) if amount > 0 else (None, None, None)
+    try:
+        result, _, book = simulate_ioc(amount, edge, partial=False) if amount > 0 else (None, None, None)
+    except FeeError:
+        raise
+    except RuntimeError as error:
+        # No usable book this moment: retry soon; the scan goes on meanwhile.
+        LOG.info('BNB top-up deferred: %s', error)
+        TOPUP_AFTER = time.monotonic() + 5
+        return False
     if not result or book['lastUpdateId'] <= s.get('used_books', {}).get(edge[0], -1):
         TOPUP_AFTER = time.monotonic() + 60
         return False
@@ -649,7 +657,7 @@ def run():
                 if not symbols:raise RuntimeError('no eligible markets')
                 if FEED is None or set(FEED.symbols)!=symbols:
                     if FEED:FEED.stop=True
-                    FEED=Feed(symbols,C['max_book_age_seconds'],C['max_book_skew_seconds'])
+                    FEED=Feed(symbols,C['max_book_age_seconds'],C.get('max_quiet_book_seconds',30))
                 if not set(symbols).issubset(FEE_TABLE):next_fee_refresh=0
                 m=new;refresh=time.time()+3600
             now=time.monotonic()
@@ -672,7 +680,7 @@ def run():
                 save(con,s,'fee_snapshot',{'rates':FEE_TABLE,'source':'Binance account/commission',
                                            'bnb_discount': bool(s['bnb_fee_pairs']), 'bnb_eligible_pairs': s['bnb_fee_pairs']})
             tickers=FEED.tickers()
-            if not tickers:raise RuntimeError('waiting for fresh WebSocket books')
+            if not tickers:raise RuntimeError('WebSocket silent or reconnecting')
             reference=reference_prices()
             equity=mark(s,m,reference)
             if equity is not None and time.time()-last_equity>=10:
@@ -694,11 +702,15 @@ def run():
                     if qty <= 0:continue
                     if not edge:raise RuntimeError('residual cannot be valued')
                     sym,buy,*_=edge
-                    if sym not in reference:continue
-                    px=d(reference[sym]['askPrice' if buy else 'bidPrice'])
+                    if sym not in tickers:continue
+                    px=d(tickers[sym]['askPrice' if buy else 'bidPrice'])
                     # Dust below the exchange filters stays in the wallet until it grows.
                     if not can_exit(qty,edge,px):continue
-                    result,_,exit_book=simulate_ioc(qty,edge,partial=False)
+                    try:
+                        result,_,exit_book=simulate_ioc(qty,edge,partial=False)
+                    except FeeError:raise
+                    except RuntimeError as error:
+                        LOG.info('residual exit for %s deferred: %s',asset,error);continue
                     # A missed exit is retried on the next poll; scanning continues meanwhile.
                     if not result or exit_book['lastUpdateId'] <= s.get('used_books',{}).get(sym,-1):
                         LOG.info('residual exit for %s deferred',asset);continue
@@ -728,6 +740,9 @@ def run():
                     edges=[m[a,b] for a,b in zip(p,p[1:])]
                     try:
                         books=snapshot(edges);prices=reference_prices();options=[]
+                        # A simulated fill leaves the real book as it was: one we traded on waits for its next update.
+                        if any(books[e[0]]['lastUpdateId']<=s.get('used_books',{}).get(e[0],-1) for e in edges):
+                            raise RuntimeError('book already traded')
                         for size in ladder(amount):
                             value=projected_end(p, m, prices, s['wallet'], size, books)
                             if value is not None:options.append((value-size,size,value))
@@ -759,6 +774,8 @@ def run():
         except Exception as e:
             LOG.warning('%s',e);s['status']='data/error: '+str(e)[:200];save(con,s,'error',{'message':str(e)[:200]})
             retry_delay = max(60, getattr(e, 'retry_after', 0)) if isinstance(e, FeeError) else delay
+            if s.get('pending') and not isinstance(e, FeeError):
+                retry_delay = min(retry_delay, 1)  # coin held mid-cycle: keep trying to finish or exit
             time.sleep(retry_delay)
             delay = min(60, delay * 2)
     for key in list(journal.open):  # the test is over: record the episodes still open
